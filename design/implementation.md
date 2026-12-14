@@ -226,4 +226,10 @@ mise x -- ./test_all.sh  # tests, golangci-lint, declscope shrink, declscope, co
 
 ### Formal specs
 
-There are none yet. The region analysis reasons about paths, so it is the first candidate for one, as molint's specs model its path rules.
+The dataflow core is being proved in Lean 4, under `proof/`, as molint's rules are (roadmap #235). `proof/verify.sh` builds the proofs, fails on an escape hatch, and lists the axioms of every theorem. `scripts/controls.sh` seeds a bug for each check, and CI requires each to be caught. `.agents/skills/lean-proofs/SKILL.md` says what a theorem must say to carry weight.
+
+| Rule | Where | Proved |
+| --- | --- | --- |
+| `handle.Of`, without what it remembers | `proof/Txbypass/Handle/` | A handle is what every run of the value gives (`of_sound`). When every run gives one handle, `Of` gives it (`of_complete`). A φ-node where two handles meet is a root of its own (`of_silent`). The rules rejected in #85, #97 and #113 each fail on a graph (`Counter.lean`) |
+
+Two graphs are outside the theorems, and each is an issue: a field selected inside a loop (#236, `Of` is wrong), and a variable stored a value that reads it back (#237, `Of` is silent). The SSA form is a hypothesis, as in molint: where φ-nodes go, and which variables stay in memory. Nothing yet holds the Go code to the port, so each definition cites its Go line. The differential test is step 8 of the roadmap.

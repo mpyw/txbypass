@@ -75,6 +75,36 @@ jobs:
           use_oidc: true
         continue-on-error: true
 
+  # The proofs, and the controls, as parallel jobs. Each control edits a file in
+  # place, so it needs a checkout of its own, which a job is.
+  proof:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # lean-toolchain pins the Lean version, which elan installs on
+          # first use. verify.sh builds the proofs and checks their axioms.
+          - name: Proof
+            run: ./proof/verify.sh
+          # Each seeded bug must make a theorem fail.
+          - name: Controls
+            run: ./scripts/controls.sh
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
