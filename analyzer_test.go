@@ -54,7 +54,7 @@ func TestModule(t *testing.T) {
 // run rather than once.
 func TestOuterHandleOff(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "gormtx")
-	restore := setFlag(t, "outer-handle", "false")
+	restore := setAnalyzerFlag(t, "outer-handle", "false")
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "outerhandleoff")
 	restore()
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "gormtx")
@@ -64,7 +64,7 @@ func TestOuterHandleOff(t *testing.T) {
 // for outer-handle.
 func TestOuterContextOff(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "trmtx")
-	restore := setFlag(t, "outer-context", "false")
+	restore := setAnalyzerFlag(t, "outer-context", "false")
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "outercontextoff")
 	restore()
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "trmtx")
@@ -91,16 +91,16 @@ func TestFlags(t *testing.T) {
 // TestDeclaredFlags runs with -invokes, -begins and -closes set, which
 // declare the helpers of a library flagtx calls.
 func TestDeclaredFlags(t *testing.T) {
-	setFlag(t, "invokes", "(flaglib.Manager).InTx,(flaglib.Store).WithTx")
-	setFlag(t, "begins", "(*flaglib.Manager).Begin")
-	setFlag(t, "closes", "(flaglib.Tx).Finish")
+	setAnalyzerFlag(t, "invokes", "(flaglib.Manager).InTx,(flaglib.Store).WithTx")
+	setAnalyzerFlag(t, "begins", "(*flaglib.Manager).Begin")
+	setAnalyzerFlag(t, "closes", "(flaglib.Tx).Finish")
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer, "flaglib", "flagtx")
 }
 
 // TestDeclaredFlagAddsUp keeps the names of a flag given twice.
 func TestDeclaredFlagAddsUp(t *testing.T) {
-	setFlag(t, "invokes", "(flaglib.Manager).InTx")
-	setFlag(t, "invokes", "flaglib.Other")
+	setAnalyzerFlag(t, "invokes", "(flaglib.Manager).InTx")
+	setAnalyzerFlag(t, "invokes", "flaglib.Other")
 	f := txbypass.Analyzer.Flags.Lookup("invokes")
 	if got, want := f.Value.String(), "(flaglib.Manager).InTx,flaglib.Other"; got != want {
 		t.Errorf("-invokes = %q, want %q", got, want)
@@ -115,9 +115,9 @@ func TestDeclaredFlagRejectsMisspelling(t *testing.T) {
 	}
 }
 
-// setFlag sets a flag of the analyzer. It returns a function that restores
-// the default, which also runs when the test ends.
-func setFlag(t *testing.T, name, value string) func() {
+// setAnalyzerFlag sets a flag of the analyzer. It returns a function that
+// restores the default, which also runs when the test ends.
+func setAnalyzerFlag(t *testing.T, name, value string) func() {
 	t.Helper()
 	f := txbypass.Analyzer.Flags.Lookup(name)
 	if f == nil {
