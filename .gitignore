@@ -29,3 +29,6 @@ Thumbs.db
 # Task tracking (session-specific, not committed)
 TASKS.md
 
+
+# Lean build output
+proof/.lake/

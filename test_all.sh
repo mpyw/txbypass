@@ -32,6 +32,10 @@ run_test "declscope" declscope ./...
 # Every statement is covered, except blocks marked "Unreachable:" with a
 # reason. See design/implementation.md.
 run_test "coverage" ./coverage.sh
+# The proofs, and the controls that seed a bug for each check. They need elan:
+# https://github.com/leanprover/elan
+run_test "proof" ./proof/verify.sh
+run_test "controls" ./scripts/controls.sh
 
 echo ""
 echo "===== Summary ====="

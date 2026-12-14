@@ -1,0 +1,73 @@
+---
+name: lean-proofs
+description: "Write or change the Lean proofs in txbypass's proof/ directory, or port a Go rule to Lean. Read before adding a theorem, changing a definition under proof/Txbypass, changing internal/handle/handle.go, reviewing a PR that changes proof/, or answering whether the proofs are enough."
+---
+
+# Proofs that carry weight
+
+`proof/verify.sh` checks the mechanics: every file is imported and built, no escape hatch such as `sorry`, `axiom`, `native_decide`, or `implemented_by` is used, and every theorem rests on the standard axioms only. This skill covers what no script can judge, which is whether a theorem says anything. The roadmap is #235. Read it for what is proved, and what is not yet.
+
+## What is proved, and what is not
+
+The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go`, specified in `design/rules.md`, "Handles").
+
+| File | Holds |
+| --- | --- |
+| `Model.lean` | The values: roots, copies, field selections, variables with one store, φ-nodes. `Graph.wf` and `Graph.exact`, the decidable checks that the theorems assume |
+| `Rule.lean` | The port of `of` and `samePhi`, without what `Paths` remembers. `Variant` holds the two rules that the history rejected (#97, #113) |
+| `Run.lean` | What a run of a value gives, apart from the rule. A run may stop at the values of a set `W` |
+| `Wf.lean` | What each check of `Model.lean` gives the proofs |
+| `Sound.lean` | `Graph.of_sound`: every run is a run of the root `of` names, followed by its fields. `Graph.handle_sound` |
+| `Scan.lean`, `Complete.lean`, `Spec.lean`, `Exact.lean` | The tools of the completeness proof, and `Graph.ofF_spec`, which says what `of` answers for any way |
+| `Theorems.lean` | `Graph.of_complete`: when every run gives one handle, `of` gives it. `Graph.of_silent`: when `of` answers a φ-node, two runs give two handles |
+| `Counter.lean` | A graph for each rejected rule (#85, #97, #113), and for the two limits of the theorems (#236, #237) |
+
+Not proved yet, in roadmap order: the walk with its memory (`phis`, `leans`, the lowlink) is the answer of `Rule.lean` for every order of edges (step 3); the region, errors in memory, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+
+## Prove both directions
+
+`of_sound` says an answer is true of every run. `of_complete` says a handle that every run gives is found. A rule that answers "no handle" every time passes the first, so the second is the one that keeps the rule useful. Both are stated for any way `W`, since the answer for a φ-node is read from the answers of its edges with the φ-node on the way.
+
+## Do not hide the risk in a hypothesis
+
+A theorem is only as good as its hypotheses. `Graph.wf` and `Graph.exact` have clauses that cost something:
+
+* `Graph.fieldFree`: no field is selected inside a loop. Without it `of` is wrong (`field_loop_unsound`, #236).
+* `Graph.varFree`: no variable is stored a value that reads it back. Without it `of` is silent (`var_loop_incomplete`, #237).
+* `Graph.live`: every value has a run. A φ-node whose edges only come back around itself has none.
+
+Each clause has a graph in `Counter.lean`. When the proof finds a graph where the Go code disagrees with a true statement, that is a bug of the Go code. File an issue with a reproducer, and say so in the doc comment. Do not weaken the statement until it passes.
+
+## Pair a guard with its counterexample
+
+A guard of the rule, such as skipping an edge that comes back to a φ-node still on the way, also gets a graph where the rule without it fails. `Variant` holds the rule without the guard, and `Counter.lean` runs both on the graph of the issue. A new guard gets its counterexample, and a new rule gets a theorem that says what it covers.
+
+## Make well-formedness decidable
+
+A predicate that a generated graph must meet is a risk when nothing checks it. `Graph.wf` and `Graph.exact` are `Bool`s, and `decide` runs them on the graphs of `Counter.lean`. The generator of roadmap step 8 must check each graph it makes against them.
+
+## Model what the run does, apart from the rule
+
+A theorem compares two definitions: what the rule answers, and what a run gives. `Run.lean` does not read `Rule.lean`. A run built from the rule's own steps agrees with the rule by construction, so soundness would prove nothing.
+
+## Seed a bug
+
+`scripts/controls.sh` seeds a bug for each check: it edits one line of the Lean model, requires that the file still builds, and requires `./proof/verify.sh` to fail. A seed that breaks the build is a syntax error, and the control says `BROKEN`. A new definition that a theorem depends on gets a seed. Do not change a ported definition to make a proof easier. Prove a lemma about it.
+
+## When the Go code changes
+
+If a PR changes `internal/handle/handle.go`, change the port (`Rule.lean`) in the same PR, then rerun `./proof/verify.sh`. A change that makes a theorem false is a bug in the change or in the theorem. Find which, and say so in the PR.
+
+## What Lean can't reach
+
+Lean proves facts about the model. Whether the model matches the code is settled by the differential test (roadmap step 8), which does not exist yet. Until then the port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
+
+## Running it
+
+```sh
+cd proof && lake build   # the proofs
+./proof/verify.sh        # the escape scan, the build, the axioms
+./scripts/controls.sh    # each seeded bug must be caught
+```
+
+`lean-toolchain` pins the Lean version, which elan installs on first use. A new theorem needs a line in `proof/Axioms.lean`: `verify.sh` fails until `./proof/theorems.sh` is run into it, after `import Txbypass`. `theorems.sh` lists a line that starts with `theorem`, so a line of a doc comment must not.
