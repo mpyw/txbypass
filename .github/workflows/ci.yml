@@ -1,9 +1,12 @@
 name: CI
 
 on:
-  push: {}
+  # A branch with a pull request is built by pull_request alone.
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
