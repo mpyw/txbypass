@@ -1,0 +1,80 @@
+import Lean.Data.Json
+import Txbypass
+
+/-!
+The model as a program, for the differential tests in the Go packages. Each
+line on stdin is a JSON object naming a function and its arguments. Each line
+on stdout is that function's result, as JSON, or `{"error": …}`.
+-/
+
+open Lean (Json toJson)
+
+namespace Region
+
+open Txbypass.Region
+
+def instrOf : String → Except String Instr
+  | "begin" => .ok .begin
+  | "ends" => .ok .ends
+  | "exit" => .ok .exit
+  | "other" => .ok .other
+  | other => .error s!"unknown instruction {other}"
+
+def stateOf : String → Except String State
+  | "dead" => .ok .dead
+  | "open" => .ok .opened
+  | "closed" => .ok .closed
+  | other => .error s!"unknown state {other}"
+
+def stateName : State → String
+  | .dead => "dead"
+  | .opened => "open"
+  | .closed => "closed"
+
+def blockOf (j : Json) : Except String Block := do
+  let failed ← match j.getObjVal? "failed" with
+    | .ok Json.null => pure none
+    | .ok v => some <$> v.getNat?
+    | .error _ => pure none
+  return { instrs := ← (← j.getObjValAs? (List String) "instrs").mapM instrOf
+           succs := ← j.getObjValAs? (List Nat) "succs"
+           preds := ← j.getObjValAs? (List Nat) "preds"
+           failed }
+
+/-- `region`: whether the graph passes `Graph.wf`, how many passes `solve`
+made, and the state before each instruction of each block. `solve` is run on
+a graph that fails the check too: the theorems say nothing of it, but the port
+must still be Go's. -/
+def answer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "blocks").mapM blockOf⟩
+  let start ← stateOf (← j.getObjValAs? String "start")
+  match g.solve .real start with
+  | none => throw "solve ran out of passes"
+  | some (e, k) =>
+    let states := (List.range g.n).map fun b =>
+      (List.range (g.blk b).instrs.length).map fun i =>
+        stateName (run ((g.blk b).instrs.take i) (e b))
+    return Json.mkObj [("wf", toJson g.wf), ("passes", toJson k), ("at", toJson states)]
+
+end Region
+
+def answer (line : String) : Json :=
+  let r : Except String Json := do
+    let j ← Json.parse line
+    match (← j.getObjValAs? String "fn") with
+    | "region" => Region.answer j
+    | other => throw s!"unknown function {other}"
+  match r with
+  | .ok v => v
+  | .error e => Json.mkObj [("error", toJson e)]
+
+partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
+  let line ← stdin.getLine
+  if line.isEmpty then return
+  let line := line.trimAscii.toString
+  if line.isEmpty then loop stdin stdout else
+  stdout.putStrLn (answer line).compress
+  loop stdin stdout
+
+def main : IO Unit := do
+  loop (← IO.getStdin) (← IO.getStdout)

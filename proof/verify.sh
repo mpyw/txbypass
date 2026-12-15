@@ -72,7 +72,7 @@ while read -r f; do
         while IFS= read -r hit; do echo "$f:$hit" >&2; done <<<"$hits"
         status=1
     fi
-done < <(find Txbypass -name '*.lean' | sort; echo Txbypass.lean; echo Axioms.lean)
+done < <(find Txbypass -name '*.lean' | sort; echo Txbypass.lean; echo Axioms.lean; echo Main.lean)
 if [ "$status" -ne 0 ]; then
     echo "verify.sh: the proofs above are not checked as written" >&2
     exit 1

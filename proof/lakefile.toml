@@ -1,5 +1,10 @@
 name = "Txbypass"
-defaultTargets = ["Txbypass"]
+defaultTargets = ["Txbypass", "txbypassmodel"]
 
 [[lean_lib]]
 name = "Txbypass"
+
+# The model as a program, which the Go differential tests run.
+[[lean_exe]]
+name = "txbypassmodel"
+root = "Main"
