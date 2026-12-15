@@ -203,5 +203,49 @@ control "Go: the entry block is joined from its predecessors too" internal/regio
     's/(changed = false\n\t\tfor _, b := range fn\.)Blocks\[1:\]/$1Blocks/' \
     "${solvediff[@]}"
 
+# The walk of handle.Of, with its memory. TestWalkAgreesWithLean lays
+# generated graphs onto SSA values, and requires Of to give what the Lean
+# port in proof/Txbypass/Handle/Walk.lean gives. It rebuilds the model first,
+# so a bug seeded in the port reaches the test. TXBYPASS_LEAN_MODEL names the
+# built model.
+walkdiff=(bash -c 'cd proof && lake build txbypassmodel >/dev/null 2>&1 && cd .. && go test -tags leanmodel -count=1 -run "^TestWalkAgreesWithLean$" ./internal/handle')
+
+# Each bug is a plausible slip in the memory of the walk, in
+# internal/handle/handle.go.
+control "an answer that leans on a φ-node still on the way is kept as its own, as #113 kept one" internal/handle/handle.go \
+    's/if lean, own := w\.leave\(v, low\); own \{/if lean, own := w.leave(v, low); own || lean > 0 {/' \
+    "${walkdiff[@]}"
+control "a leaning answer is reused whatever is at its depth on the way" internal/handle/handle.go \
+    's/if !ok \|\| l\.depth > len\(w\.way\) \|\| w\.way\[l\.depth-1\] != l\.on \{/if !ok {/' \
+    "${walkdiff[@]}"
+control "a leaning answer is reused without lowering low" internal/handle/handle.go \
+    's/\n\tw\.low = min\(w\.low, l\.depth\)//' \
+    "${walkdiff[@]}"
+control "a value met on the way does not lower low" internal/handle/handle.go \
+    's/\tif ok \{\n\t\tw\.low = min\(w\.low, d\)\n\t\}/\t_ = d/' \
+    "${walkdiff[@]}"
+control "a value put on the way keeps the low of the values before it" internal/handle/handle.go \
+    's/\n\tw\.low = math\.MaxInt\n/\n/' \
+    "${walkdiff[@]}"
+control "a value that leans does not pass its lean to the value below it" internal/handle/handle.go \
+    's/\tif !own \{\n\t\tlow = min\(low, lean\)\n\t\}\n//' \
+    "${walkdiff[@]}"
+control "a φ-node whose every edge comes back is the innermost φ-node it comes back to, in Go" internal/handle/handle.go \
+    's/d < w\.on\[back\.base\]/d > w.on[back.base]/' \
+    "${walkdiff[@]}"
+
+# The port of the walk, in proof/Txbypass/Handle/Walk.lean. A slip there
+# makes the port differ from the Go code, or makes a graph of
+# WalkCounter.lean or Graph.walk_none false of it.
+control "the port reuses a leaning answer whatever is at its depth" proof/Txbypass/Handle/Walk.lean \
+    's/if l\.depth ≤ W\.length ∧ atDepth W l\.depth = some l\.on then some l else none/some l/' \
+    ./proof/verify.sh
+control "the port's leave does not pass the lean to the value below it" proof/Txbypass/Handle/Walk.lean \
+    's/let low\x27 := if own then low else some \(lowMin low \(m\.low\.getD 0\)\)/let low\x27 := low/' \
+    "${walkdiff[@]}"
+control "the port's scan reads on after two edges differ" proof/Txbypass/Handle/Walk.lean \
+    's/\| none => \(none, r\.2\)/| none => g.walkEdges mv k W v es (g.measure_edge h).2 s r.2/' \
+    ./proof/verify.sh
+
 echo "ran $ran of $place controls (shard $shard)"
 exit $failed

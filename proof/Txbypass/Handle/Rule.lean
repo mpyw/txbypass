@@ -5,9 +5,10 @@ import Txbypass.Handle.Model
 
 `Graph.ofF` is `(*Paths).of` (`internal/handle/handle.go:157`) and
 `Graph.samePhi` is `(*Paths).samePhi` (`:487`), for a graph of `Node`s. They
-read no memory: `walk.phis`, `walk.leans` and `walk.low` are what roadmap
-#235 step 3 adds, and proves to give the answer below for every order of
-edges. What stays is `walk.on`, the φ-nodes and variables still on the way,
+read no memory: `walk.phis`, `walk.leans` and `walk.low` are in `Walk.lean`.
+The walk without them is this rule (`Graph.walk_none`), and the walk at `main`
+is not, on a graph where both answers are a φ-node (`walk_off_rule`, #241).
+What stays is `walk.on`, the φ-nodes and variables still on the way,
 which is `way` here, innermost first. Its depth in Go is the number of values
 below it, so a larger index here is an outer one.
 
