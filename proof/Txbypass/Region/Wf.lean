@@ -61,21 +61,26 @@ theorem Graph.wf_no_exit {g : Graph} (h : g.wf = true) {p q : Nat} (hq : q ∈ (
   rw [(wf_blocks h (lt_of_succ hq)).1 hx] at hq
   simp at hq
 
-/-- A block that is not `dead` in `reachStep` has a walk. -/
+/-- Each block `reachStep` adds has a walk. -/
 theorem Graph.reachStep_walk (g : Graph) {r : List Nat} (hr : ∀ b ∈ r, ∃ t, Walk g b t) :
     ∀ b ∈ g.reachStep r, ∃ t, Walk g b t := by
   intro q hq
-  simp only [reachStep, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true,
-    Bool.and_eq_true] at hq
-  rcases hq.2 with hq | ⟨p, hp, hx, hs⟩
+  simp only [reachStep, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, List.mem_flatMap] at hq
+  rcases hq.2 with hq | ⟨p, hp, hs⟩
   · exact hr q hq
   · obtain ⟨t, ht⟩ := hr p hp
-    exact ⟨_, Walk.next ht hs (by simpa using hx)⟩
+    split at hs
+    · simp at hs
+    · exact ⟨_, Walk.next ht hs (by assumption)⟩
 
 theorem Graph.reachIter_walk (g : Graph) :
     ∀ k (r : List Nat), (∀ b ∈ r, ∃ t, Walk g b t) → ∀ b ∈ g.reachIter k r, ∃ t, Walk g b t
   | 0, _, hr => hr
-  | k + 1, _, hr => reachIter_walk g k _ (g.reachStep_walk hr)
+  | k + 1, _, hr => by
+    simp only [reachIter]
+    split
+    · exact g.reachStep_walk hr
+    · exact Graph.reachIter_walk g k _ (g.reachStep_walk hr)
 
 theorem Graph.reached_walk {g : Graph} {b : Nat} (h : g.reached b = true) : ∃ t, Walk g b t := by
   simp only [reached, decide_eq_true_eq] at h

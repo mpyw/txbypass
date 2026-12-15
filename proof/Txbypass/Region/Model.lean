@@ -102,15 +102,19 @@ def dual (g : Graph) : Bool :=
 /-- One round of the search for the blocks reached from the entry: `r` and the
 successors of a block in `r` that does not stop at an `exit`. -/
 def reachStep (g : Graph) (r : List Nat) : List Nat :=
-  (List.range g.n).filter fun q =>
-    decide (q ∈ r) || r.any fun p => decide (Instr.exit ∉ (g.blk p).instrs) && decide (q ∈ (g.blk p).succs)
+  let next := r.flatMap fun p => if Instr.exit ∈ (g.blk p).instrs then [] else (g.blk p).succs
+  (List.range g.n).filter fun q => decide (q ∈ r) || decide (q ∈ next)
+
+/-- The search, for at most `k` rounds. It stops at a round that finds no new
+block. -/
+def reachIter (g : Graph) : Nat → List Nat → List Nat
+  | 0, r => r
+  | k + 1, r =>
+    let r' := g.reachStep r
+    if r'.length = r.length then r' else g.reachIter k r'
 
 /-- The blocks reached from the entry. A path visits a block once before it
 repeats one, so `n` rounds find them all. -/
-def reachIter (g : Graph) : Nat → List Nat → List Nat
-  | 0, r => r
-  | k + 1, r => g.reachIter k (g.reachStep r)
-
 def reachedSet (g : Graph) : List Nat := g.reachIter g.n [0]
 
 def reached (g : Graph) (b : Nat) : Bool := decide (b ∈ g.reachedSet)

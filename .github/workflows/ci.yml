@@ -36,6 +36,16 @@ jobs:
       - name: Run declscope
         run: declscope ./...
 
+      # The differential tests build only with the leanmodel tag, so the
+      # steps above never see them.
+      - name: Lint the leanmodel tests
+        env:
+          GOFLAGS: -tags=leanmodel
+        run: |
+          golangci-lint run --timeout=5m --build-tags leanmodel ./...
+          declscope shrink ./...
+          declscope ./...
+
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -78,26 +88,38 @@ jobs:
           use_oidc: true
         continue-on-error: true
 
-  # The proofs, and the controls, as parallel jobs. Each control edits a file in
+  # The proofs, the differential tests that hold the Go code to the Lean
+  # model, and the controls, as parallel jobs. Each control edits a file in
   # place, so it needs a checkout of its own, which a job is.
   proof:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    # A hang must fail the job, not hold the runner for GitHub's six hours.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           # lean-toolchain pins the Lean version, which elan installs on
-          # first use. verify.sh builds the proofs and checks their axioms.
+          # first use. verify.sh builds the proofs and txbypassmodel, and
+          # checks the axioms. The Go code must then do what the Lean model
+          # does, on generated functions.
           - name: Proof
-            run: ./proof/verify.sh
-          # Each seeded bug must make a theorem fail.
-          - name: Controls
-            run: ./scripts/controls.sh
+            run: ./proof/verify.sh && go test -tags leanmodel -count=1 ./...
+          # Each seeded bug must make a check fail.
+          - name: Controls 1/2
+            run: TXBYPASS_CONTROLS_SHARD=1/2 ./scripts/controls.sh
+          - name: Controls 2/2
+            run: TXBYPASS_CONTROLS_SHARD=2/2 ./scripts/controls.sh
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
 
       - name: Install elan
         run: |
@@ -105,7 +127,13 @@ jobs:
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      - name: Build the Lean model
+        working-directory: proof
+        run: lake build txbypassmodel
+
       - name: ${{ matrix.name }}
+        env:
+          TXBYPASS_LEAN_MODEL: ${{ github.workspace }}/proof/.lake/build/bin/txbypassmodel
         run: ${{ matrix.run }}
 
   lint:

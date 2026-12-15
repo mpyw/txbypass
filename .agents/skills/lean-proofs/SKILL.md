@@ -22,7 +22,18 @@ The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go
 | `Theorems.lean` | `Graph.of_complete`: when every run gives one handle, `of` gives it. `Graph.of_silent`: when `of` answers a φ-node, two runs give two handles |
 | `Counter.lean` | A graph for each rejected rule (#85, #97, #113), and for the two limits of the theorems (#236, #237) |
 
-Not proved yet, in roadmap order: the walk with its memory (`phis`, `leans`, the lowlink) is the answer of `Rule.lean` for every order of edges (step 3); the region, errors in memory, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region.go`).
+
+| File | Holds |
+| --- | --- |
+| `Model.lean` | Blocks, edges, the begin, ends, `exit` (the `Panic` after a call that never returns), the failed edge of `err != nil`. `Graph.wf`, the decidable shape of the SSA |
+| `Solve.lean` | The port of `solve`: passes over `Blocks[1:]` from `dead`, and the state before each instruction. `Variant` holds the rules without a guard |
+| `Path.lean` | What a path from the entry is, and `Opens`, apart from the rule |
+| `Ends.lean` | `Graph.solve_ends`: at most `2 * (n - 1) + 1` passes, for any graph |
+| `Exact.lean` | `Graph.inside_iff` and `Graph.closed_iff`: open, and closed, exactly as on every path from the entry |
+| `Counter.lean` | A graph for each guard: open on some path, the failed edge, the start state `dead`, a call that never returns |
+
+Not proved yet, in roadmap order: the walk with its memory (`phis`, `leans`, the lowlink) is the answer of `Rule.lean` for every order of edges (step 3); errors in memory, range-over-func bodies, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
 ## Prove both directions
 
@@ -52,7 +63,7 @@ A theorem compares two definitions: what the rule answers, and what a run gives.
 
 ## Seed a bug
 
-`scripts/controls.sh` seeds a bug for each check: it edits one line of the Lean model, requires that the file still builds, and requires `./proof/verify.sh` to fail. A seed that breaks the build is a syntax error, and the control says `BROKEN`. A new definition that a theorem depends on gets a seed. Do not change a ported definition to make a proof easier. Prove a lemma about it.
+`scripts/controls.sh` seeds a bug for each check: it edits one line of the Lean model, requires that the file still builds, and requires `./proof/verify.sh` to fail. A bug seeded in the Go code must compile, and the differential test must fail. A seed that breaks the build is a syntax error, and the control says `BROKEN`. A new definition that a theorem depends on gets a seed. Do not change a ported definition to make a proof easier. Prove a lemma about it.
 
 ## When the Go code changes
 
@@ -60,7 +71,7 @@ If a PR changes `internal/handle/handle.go`, change the port (`Rule.lean`) in th
 
 ## What Lean can't reach
 
-Lean proves facts about the model. Whether the model matches the code is settled by the differential test (roadmap step 8), which does not exist yet. Until then the port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
+Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. The handle rule has no such test yet (roadmap step 8): its port is read against the Go by hand, and each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
 
 ## Running it
 
