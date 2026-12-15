@@ -9,6 +9,9 @@ import Txbypass.Handle.Spec
 import Txbypass.Handle.Exact
 import Txbypass.Handle.Theorems
 import Txbypass.Handle.Counter
+import Txbypass.Handle.Walk
+import Txbypass.Handle.WalkCounter
+import Txbypass.Handle.WalkRule
 import Txbypass.Region.Model
 import Txbypass.Region.Solve
 import Txbypass.Region.Path

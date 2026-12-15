@@ -58,11 +58,45 @@ def answer (j : Json) : Except String Json := do
 
 end Region
 
+namespace Walk
+
+open Txbypass.Handle
+
+def nodeOf (j : Json) : Except String Node := do
+  let a ← j.getArr?
+  let kind ← (a.getD 0 Json.null).getStr?
+  let nat (i : Nat) : Except String Nat := (a.getD i Json.null).getNat?
+  match kind with
+  | "root" => return .root
+  | "copy" => return .copy (← nat 1)
+  | "field" => return .field (← nat 1) (← nat 2)
+  | "var" => return .var (← nat 1)
+  | "phi" => return .phi (← (← (a.getD 1 Json.null).getArr?).toList.mapM (·.getNat?))
+  | other => throw s!"unknown node {other}"
+
+def pathJson (p : Path) : Json := toJson (p.base, p.fields)
+
+/-- `walk`: for a graph of `handle.Of`, as `{"nodes": [...]}` with each node
+one of `["root"]`, `["copy", x]`, `["field", x, i]`, `["var", x]` and
+`["phi", [e, ...]]`, what the walk with its memory gives each value
+(`walk`), what the rule gives it (`rule`), and whether the graph passes
+`Graph.exact`. A handle is `[root, [field, ...]]`. -/
+def answer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "nodes").mapM nodeOf⟩
+  let vs := List.range g.n
+  return Json.mkObj [
+    ("walk", Json.arr (vs.map (pathJson ∘ g.walk)).toArray),
+    ("rule", Json.arr (vs.map (pathJson ∘ g.of)).toArray),
+    ("exact", toJson g.exact)]
+
+end Walk
+
 def answer (line : String) : Json :=
   let r : Except String Json := do
     let j ← Json.parse line
     match (← j.getObjValAs? String "fn") with
     | "region" => Region.answer j
+    | "walk" => Walk.answer j
     | other => throw s!"unknown function {other}"
   match r with
   | .ok v => v
