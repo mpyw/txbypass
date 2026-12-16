@@ -300,7 +300,7 @@ def Graph.walkEdges (g : Graph) (mv : Memo) :
     let r := g.walkOf mv k W N e (g.measure_edge h).1 m
     -- `samePhi` compares the depth of a value on the way that an edge gave
     -- with `from`, and the answer holds only where they compare so.
-    let m' := if g.isPhi r.1.base ∧ r.1.fields = [] ∧ r.1.base ∈ W then
+    let m' := if g.isPhiOrVar r.1.base ∧ r.1.fields = [] ∧ r.1.base ∈ W then
         { r.2 with holds := r.2.holds.note (depth W r.1.base) (W.length - N.length) }
       else r.2
     match Variant.real.scanStep g W N v s r.1 with

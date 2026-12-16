@@ -11,7 +11,7 @@ walk enters a φ-node or a variable. The fuel it asks for is
 namespace Txbypass.Handle
 
 theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true)
-    (hf : g.fieldFree = true) (hvf : g.varFree = true) (hl : g.live = true) :
+    (hf : g.fieldFree = true) (hl : g.live = true) :
     ∀ (f : Nat) (W N : List Nat) (v : Nat), Inv g W N v → v < g.n →
       (g.n - W.length) * (g.n + 1) + v + 1 ≤ f → Spec g f W N v := by
   intro f
@@ -20,23 +20,20 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
   | succ f ih =>
     intro W N v hI hvn hbd
     by_cases hvW : v ∈ W
-    · -- the value is on the way: a φ-node, since a variable is not met again
+    · -- the value is on the way: a φ-node or a variable
       have hk := hI.1 v hvW
-      have hphi : ∃ es, g.node v = .phi es := by
-        rcases hk with hk | ⟨x, hx⟩
-        · exact hk
-        · obtain ⟨y, hy, hry⟩ := hI.2.2.2.1 v hvW
-          exact absurd ⟨y, hy, hry⟩ (Graph.varFree_spec hvf hx)
-      obtain ⟨es, hn⟩ := hphi
-      have hnr : g.node v ≠ .root := by simp [hn]
-      have hout : g.ofF .real (f + 1) W N v = ⟨v, []⟩ := by simp [Graph.ofF, hn, hvW]
+      have hnr : g.node v ≠ .root := by rcases hk with ⟨_, hn⟩ | ⟨_, hn⟩ <;> simp [hn]
+      have hway : g.isPhiOrVar v = true := by
+        rcases hk with ⟨_, hn⟩ | ⟨_, hn⟩ <;> simp [Graph.isPhiOrVar, hn]
+      have hout : g.ofF .real (f + 1) W N v = ⟨v, []⟩ := by
+        rcases hk with ⟨_, hn⟩ | ⟨_, hn⟩ <;> simp [Graph.ofF, hn, hvW]
       refine ⟨?_, ?_⟩
       · rintro x _ ⟨r, gs, hr', h⟩
         exact absurd (Run.of_mem h hvW hnr).1 (fun e => hr' (e ▸ hvW))
       · intro _ _
         have hvN : v ∈ N := Classical.byContradiction fun hvN =>
           hI.2.2.2.2.2 v hvW hvN (.refl v)
-        refine ⟨v, hvN, Graph.isPhi_iff.mpr ⟨es, hn⟩, hout, .cut hvW, ?_⟩
+        refine ⟨v, hvN, hway, hout, .cut hvW, ?_⟩
         intro q' gs' h
         rw [(Run.of_mem h hvW hnr).1]
         exact Nat.le_refl _
@@ -99,33 +96,35 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
           exact bound_push hlen hxn hbd)
         have hout : g.ofF .real (f + 1) W N v = g.ofF .real f (v :: W) (v :: N) x := by
           simp [Graph.ofF, hn, hvW]
-        have hnv : ∀ gs, ¬ Run g (v :: W) x v gs := fun gs h =>
-          Graph.varFree_spec hvf hn ⟨x, hsucc, h.reach⟩
-        have hnotW' : ∀ {r gs}, Run g (v :: W) x r gs → r ∉ W → r ∉ v :: W := by
-          intro r gs h hr hm
-          rcases List.mem_cons.mp hm with rfl | hm
-          · exact hnv _ h
-          · exact hr hm
+        have iff : ∀ {r gs}, Run g W v r gs ↔ Run g (v :: W) x r gs ∧ r ≠ v :=
+          fun {_ _} => Run.var_iff hf hn hvW
         unfold Spec at ihx ⊢
         rw [hout]
-        simp only [Run.var_iff hf hvf hn hvW]
         refine ⟨?_, ?_⟩
         · rintro x0 hx0 ⟨r, gs, hr, h⟩
+          obtain ⟨h', hrv⟩ := iff.mp h
           exact ihx.1 x0
-            (fun r' gs' hr' h' => hx0 r' gs' (fun hm => hr' (List.mem_cons_of_mem _ hm)) h')
-            ⟨r, gs, hnotW' h hr, h⟩
+            (fun r' gs' hr' h'' => hx0 r' gs' (fun hm => hr' (List.mem_cons_of_mem _ hm))
+              (iff.mpr ⟨h'', fun e => hr' (e ▸ List.mem_cons_self)⟩))
+            ⟨r, gs, by simp [hr, hrv], h'⟩
         · rintro hno ⟨r, gs, h⟩
+          obtain ⟨h', hrv⟩ := iff.mp h
           obtain ⟨q, hqW', hphi, hof, hrun, hmax⟩ := ihx.2
             (by
-              rintro ⟨r', gs', hr', h'⟩
-              exact hno ⟨r', gs', fun hm => hr' (List.mem_cons_of_mem _ hm), h'⟩)
-            ⟨r, gs, h⟩
-          have hqv : q ≠ v := by rintro rfl; exact hnv _ hrun
+              rintro ⟨r', gs', hr', h''⟩
+              exact hno ⟨r', gs', fun hm => hr' (List.mem_cons_of_mem _ hm),
+                iff.mpr ⟨h'', fun e => hr' (e ▸ List.mem_cons_self)⟩⟩)
+            ⟨r, gs, h'⟩
+          have hqv : q ≠ v := by
+            rintro rfl
+            have := hmax r gs h'
+            rw [List.idxOf_cons_ne' hrv] at this
+            simp at this
           have hqW : q ∈ N := (List.mem_cons.mp hqW').resolve_left hqv
-          refine ⟨q, hqW, hphi, hof, hrun, ?_⟩
-          intro q' gs' h'
-          have hq'v : q' ≠ v := by rintro rfl; exact hnv _ h'
-          have := hmax q' gs' h'
+          refine ⟨q, hqW, hphi, hof, iff.mpr ⟨hrun, hqv⟩, ?_⟩
+          intro q' gs' h''
+          obtain ⟨h3, hq'v⟩ := iff.mp h''
+          have := hmax q' gs' h3
           rw [List.idxOf_cons_ne' hq'v, List.idxOf_cons_ne' hqv] at this
           omega
       | phi es =>
@@ -161,7 +160,7 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             · exact absurd h hr0
             · exact h
           have hskx : (Variant.real).skipped g (v :: N) v x0 = false := by
-            have : g.isPhi x0.base = false := by simp [Graph.isPhi, ← hx0b.1, hr0root]
+            have : g.isPhiOrVar x0.base = false := by simp [Graph.isPhiOrVar, ← hx0b.1, hr0root]
             simp [Variant.skipped, this]
           have hC : ∀ e ∈ es, (∃ r gs, r ∉ v :: W ∧ Run g (v :: W) e r gs) →
               g.ofF .real f (v :: W) (v :: N) e = x0 := by
@@ -194,7 +193,7 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             rintro e he ⟨r, gs, hr, h⟩
             have := hnotv he h hr
             exact hno ⟨r, gs, this.2, iff.mpr ⟨e, he, h, this.1⟩⟩
-          have hedge : ∀ e ∈ es, ∃ q ∈ v :: N, g.isPhi q = true ∧
+          have hedge : ∀ e ∈ es, ∃ q ∈ v :: N, g.isPhiOrVar q = true ∧
               g.ofF .real f (v :: W) (v :: N) e = ⟨q, []⟩ ∧ Run g (v :: W) e q [] ∧
               ∀ q' gs', Run g (v :: W) e q' gs' → (v :: W).idxOf q' ≤ (v :: W).idxOf q :=
             fun e he => (edge e he).1.2 (hnoe e he) (edge e he).2

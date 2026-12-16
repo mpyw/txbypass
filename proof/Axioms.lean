@@ -216,7 +216,6 @@ import Txbypass
 #print axioms Txbypass.Handle.Graph.ops_le_width
 #print axioms Txbypass.Handle.Graph.Reach.mem_closed
 #print axioms Txbypass.Handle.Graph.sub_iterSet
-#print axioms Txbypass.Handle.Graph.varFree_spec
 #print axioms Txbypass.Handle.Graph.walk_none
 #print axioms Txbypass.Handle.Graph.walk_none_gen
 #print axioms Txbypass.Handle.Inv.across
@@ -258,8 +257,8 @@ import Txbypass
 #print axioms Txbypass.Handle.Variant.scan_keeps
 #print axioms Txbypass.Handle.Variant.scan_uniform
 #print axioms Txbypass.Handle.Variant.scanStep_fst
+#print axioms Txbypass.Handle.varLoop_exact
 #print axioms Txbypass.Handle.varLoop_runs
-#print axioms Txbypass.Handle.varLoop_wf
 #print axioms Txbypass.Handle.WayIn.length_lt
 #print axioms Txbypass.Handle.WayIn.push
 #print axioms Txbypass.Handle.WayOK.cons

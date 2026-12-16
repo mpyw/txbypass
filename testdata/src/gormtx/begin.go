@@ -494,3 +494,26 @@ func StaleInLoopFixed(c *Link, t bool) {
 		tx.Commit()
 	}
 }
+
+// A variable stored the phi of a branch in a loop, which reads the variable
+// back: q is db wherever it is used, and so is w (issue #237).
+func VarInLoop(db *gorm.DB, t bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var q *gorm.DB
+		defer func() { _ = q }() // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		for i := 0; i < 3; i++ {
+			var x *gorm.DB
+			if t {
+				x = q.Where("a") // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+			} else {
+				x = db // want `^db bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+			}
+			q = x // want `^x bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		}
+		w := db // want `^db bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		if t {
+			w = q // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		}
+		return w.First(&User{}).Error // want `^w bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+	})
+}

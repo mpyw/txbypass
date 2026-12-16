@@ -32,17 +32,21 @@ inductive Variant where
   /-- #236: an edge comes back to any value on the way, even across a field
   selected on the way back to it. -/
   | acrossField
+  /-- #237: only an edge back to a φ-node comes back, not one back to a
+  variable. -/
+  | phiOnly
   deriving DecidableEq, Repr
 
 /-- Whether the edge that gave `q` comes back around a loop: the handle it
-gave is a φ-node of `near`, with no field (`samePhi` in `handle.go`). No
+gave is a φ-node or a variable of `near`, with no field (`samePhi` in `handle.go`). No
 field is selected on the way from that φ-node to the edge, nor from the edge
 back to it, so going around the loop adds nothing. `selfOnly` is the rule of
 #97, which asked that it be `v` itself. -/
 def Variant.skipped (var : Variant) (g : Graph) (near : List Nat) (v : Nat) (q : Path) : Bool :=
   match var with
   | .selfOnly => q.base == v && q.fields.isEmpty
-  | _ => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+  | .phiOnly => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+  | _ => g.isPhiOrVar q.base && q.fields.isEmpty && decide (q.base ∈ near)
 
 /-- What `samePhi` keeps while it reads the edges: the handle the edges that
 do not come back agree on (`p`, `found`), and the outermost φ-node that an

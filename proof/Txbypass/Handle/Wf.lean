@@ -62,14 +62,6 @@ theorem Graph.fieldFree_spec {g : Graph} (h : g.fieldFree = true) {u x i : Nat}
   rw [hn] at this
   exact g.not_cyc_of_acyclicAt this
 
-theorem Graph.varFree_spec {g : Graph} (h : g.varFree = true) {u x : Nat}
-    (hn : g.node u = .var x) : ¬ g.Cyc u := by
-  have hu : u < g.n := g.node_lt (by simp [hn])
-  simp only [Graph.varFree, List.all_eq_true, List.mem_range] at h
-  have := h u hu
-  rw [hn] at this
-  exact g.not_cyc_of_acyclicAt this
-
 theorem Graph.before_copy {g : Graph} (h : g.before = true) {v x : Nat}
     (hn : g.node v = .copy x) : x < v := by
   have hv : v < g.n := g.node_lt (by simp [hn])

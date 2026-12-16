@@ -612,12 +612,9 @@ func (ps *Paths) samePhi(v *ssa.Phi, w *walk) (Path, bool) {
 	found := false
 	for _, e := range v.Edges {
 		q := ps.of(e, w)
-		if phi, ok := q.base.(*ssa.Phi); ok && q.Depth() == 0 {
-			d, on := w.on[phi]
-			if on {
-				w.holds = w.holds.note(d, w.from)
-			}
-			if on && d > w.from {
+		if d, on := w.on[q.base]; on && q.Depth() == 0 {
+			w.holds = w.holds.note(d, w.from)
+			if d > w.from {
 				if back.base == nil || d < w.on[back.base] {
 					back = q
 				}

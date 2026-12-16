@@ -1,3 +1,5 @@
+//declscope:namespace handle
+
 package handle
 
 import (

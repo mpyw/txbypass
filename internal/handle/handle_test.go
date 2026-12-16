@@ -24,7 +24,57 @@ import (
 // rules skip such a literal, so they never ask, but the answer must still be
 // safe: the free variable is a root of its own.
 func TestFreeVarOfNeverMadeLiteral(t *testing.T) {
+	pkg := literalPackage(t)
+	f := pkg.Func("f")
+	fv := f.AnonFuncs[0].FreeVars[0]
+	ps := NewPaths("", libraryTypes{})
+	if _, _, ok := loadAt(fv, nil); ok {
+		t.Error("found a binding for a literal that is never made")
+	}
+	if !ps.Of(fv).Equal(ps.Of(fv)) {
+		t.Error("the free variable is not the same handle as itself")
+	}
+	if ps.Of(fv).Equal(ps.Of(f.Params[0])) {
+		t.Error("the free variable of a literal that is never made is bound to the parameter")
+	}
+}
+
+func TestStaleEscapedRoot(t *testing.T) {
+	pkg := literalPackage(t)
+	ps := NewPaths("", libraryTypes{})
+	for _, block := range pkg.Func("g").Blocks {
+		for _, inst := range block.Instrs {
+			load, ok := inst.(*ssa.UnOp)
+			if !ok {
+				continue
+			}
+			if _, stale := ps.staleOf(load); stale {
+				if ps.Of(load).base != load {
+					t.Error("a stale load from an escaped variable must be its own root")
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no stale load in g")
+}
+
+func literalPackage(t *testing.T) *ssa.Package {
+	t.Helper()
 	const src = `package p
+
+func escape(p **int) { *p = nil }
+
+func g(x *int) *int {
+	escape(&x)
+	var q *int
+	defer func() { _ = q }()
+	for i := 0; i < 2; i++ {
+		if i > 0 { return q }
+		q = x
+	}
+	return nil
+}
 
 func f(x *int) {
 	_ = func() { _ = x }
@@ -40,15 +90,7 @@ func f(x *int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := pkg.Func("f")
-	fv := f.AnonFuncs[0].FreeVars[0]
-	ps := NewPaths("", libraryTypes{})
-	if !ps.Of(fv).Equal(ps.Of(fv)) {
-		t.Error("the free variable is not the same handle as itself")
-	}
-	if ps.Of(fv).Equal(ps.Of(f.Params[0])) {
-		t.Error("the free variable of a literal that is never made is bound to the parameter")
-	}
+	return pkg
 }
 
 // TestOfLinearInBranches reads a loop whose body is a chain of n branches,

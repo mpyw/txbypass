@@ -22,9 +22,7 @@ before a theorem applies:
   field selected inside a loop (`Graph.fieldFree`). Across such a field `Of`
   does not take an edge for one that comes back, so it may be silent where
   every run agrees (issue #236). It also asks that every value has a run
-  (`Graph.live`), and leaves out a variable that is stored a value read from
-  itself (`Graph.varFree`), which `Of` makes a root of its own
-  (`Txbypass.Handle.var_loop_incomplete`, issue #237).
+  (`Graph.live`).
 -/
 
 namespace Txbypass.Handle
@@ -77,6 +75,13 @@ def Graph.node (g : Graph) (v : Nat) : Node := g.nodes.getD v .root
 def Graph.isPhi (g : Graph) (v : Nat) : Bool :=
   match g.node v with
   | .phi _ => true
+  | _ => false
+
+/-- A value `of` puts on the way: a φ-node or a variable. -/
+def Graph.isPhiOrVar (g : Graph) (v : Nat) : Bool :=
+  match g.node v with
+  | .phi _ => true
+  | .var _ => true
   | _ => false
 
 /-- The values `of` goes on to from `v`. -/
@@ -135,13 +140,6 @@ def Graph.fieldFree (g : Graph) : Bool :=
     | .field _ _ => g.acyclicAt v
     | _ => true
 
-/-- No variable is stored a value that is read from it again. -/
-def Graph.varFree (g : Graph) : Bool :=
-  (List.range g.n).all fun v =>
-    match g.node v with
-    | .var _ => g.acyclicAt v
-    | _ => true
-
 /-- Every operand names a value of the graph. -/
 def Graph.inRange (g : Graph) : Bool :=
   (List.range g.n).all fun v => (g.succs v).all (· < g.n)
@@ -178,6 +176,6 @@ def Graph.wf (g : Graph) : Bool :=
 
 /-- The graphs the completeness theorem is about. -/
 def Graph.exact (g : Graph) : Bool :=
-  g.wf && g.varFree && g.live
+  g.wf && g.live
 
 end Txbypass.Handle

@@ -13,9 +13,7 @@ handle that every run gives, which `Graph.of_sound` proves.
 | `twoRebinds` | #113 | a φ-node whose every edge comes back is a root of its own |
 | `dag` | #85 | a φ-node read stays marked, so a second arrival is a loop |
 | `fieldLoop` | #236 | an edge comes back to a φ-node on the way across a field |
-
-`varLoop` is a limit of the completeness theorem: `Graph.of` is silent on it
-though every run agrees. `Graph.exact` leaves it out.
+| `varLoop` | #237 | only an edge back to a φ-node comes back, not one back to a variable |
 -/
 
 namespace Txbypass.Handle
@@ -128,7 +126,7 @@ a variable that a literal captures. Node 1 is the variable `q`, stored the
 φ-node 3, node 2 its load, node 4 `q.Where(…)`, node 5 the φ-node read. -/
 def varLoop : Graph := ⟨[.root, .var 3, .copy 1, .phi [0, 4], .copy 2, .phi [0, 2]]⟩
 
-theorem varLoop_wf : varLoop.wf = true ∧ varLoop.varFree = false := by decide
+theorem varLoop_exact : varLoop.exact = true := by decide
 
 theorem varLoop_runs {x r : Nat} {gs : List Nat} (h : Run varLoop [] x r gs) :
     x < 6 → r = 0 ∧ gs = [] := by
@@ -158,10 +156,13 @@ theorem varLoop_runs {x r : Nat} {gs : List Nat} (h : Run varLoop [] x r gs) :
       rfl | rfl | rfl | rfl | rfl | rfl <;> simp [varLoop, Graph.node] at hn <;>
       (subst hn; simp at he; rcases he with rfl | rfl <;> exact ih (by decide))
 
-/-- Every run of node 5 gives `db`, and `Of` gives a root of its own. That is
-silent, not wrong, and it is issue #237. -/
+/-- Every run of node 5 gives `db`. Read from 5, φ-node 3 meets the variable 1
+again through 4. Taken for an edge that does not come back, as before #237,
+it makes 3, and so 5, a root of its own. The rule skips it, as an edge back
+to a φ-node, and gives `db`. -/
 theorem var_loop_incomplete :
-    varLoop.of 5 = ⟨5, []⟩ ∧ ∀ r gs, Run varLoop [] 5 r gs → r = 0 ∧ gs = [] :=
-  ⟨by decide, fun _ _ h => varLoop_runs h (by decide)⟩
+    varLoop.ofF .phiOnly varLoop.fuel [] [] 5 = ⟨5, []⟩ ∧ varLoop.of 5 = ⟨0, []⟩ ∧
+    ∀ r gs, Run varLoop [] 5 r gs → r = 0 ∧ gs = [] :=
+  ⟨by decide, by decide, fun _ _ h => varLoop_runs h (by decide)⟩
 
 end Txbypass.Handle
