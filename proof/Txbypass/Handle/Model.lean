@@ -17,12 +17,13 @@ before a theorem applies:
   edges, and a variable's store, may name a value defined later: that is what
   a loop is.
 * a value names values that exist (`Graph.inRange`).
-* `Graph.wf`, the class the soundness theorem is about, leaves out a field
-  selected inside a loop (`Graph.fieldFree`), which `Of` answers wrongly
-  (`Txbypass.Handle.field_loop_unsound`, issue #236).
-* `Graph.exact`, the class the completeness theorem is about, also asks that
-  every value has a run (`Graph.live`), and leaves out a variable that is stored
-  a value read from itself (`Graph.varFree`), which `Of` makes a root of its own
+* The soundness theorem holds on every graph.
+* `Graph.exact`, the class the completeness theorem is about, leaves out a
+  field selected inside a loop (`Graph.fieldFree`). Across such a field `Of`
+  does not take an edge for one that comes back, so it may be silent where
+  every run agrees (issue #236). It also asks that every value has a run
+  (`Graph.live`), and leaves out a variable that is stored a value read from
+  itself (`Graph.varFree`), which `Of` makes a root of its own
   (`Txbypass.Handle.var_loop_incomplete`, issue #237).
 -/
 
@@ -171,7 +172,7 @@ def Graph.liveSet (g : Graph) : Nat → List Nat
 def Graph.live (g : Graph) : Bool :=
   (List.range g.n).all fun v => v ∈ g.liveSet g.n
 
-/-- The graphs the soundness theorem is about. -/
+/-- The graphs of the SSA shape with no field selected inside a loop. -/
 def Graph.wf (g : Graph) : Bool :=
   g.inRange && g.before && g.fieldFree
 

@@ -308,3 +308,20 @@ func FieldTwiceInLoopCarried(c *Link) {
 		n = nx
 	}
 }
+
+// A field selected on a value that the loop carries is selected again on
+// each pass: n is c.next, then c.next.next, and so on. It is not the handle
+// c.next.db that the begin reads, though m may be n (issue #236).
+func FieldOfCarried(c *Link, t bool) {
+	n := c.next
+	for i := 0; i < 3; i++ {
+		m := c
+		if t {
+			m = n
+		}
+		n = m.next
+	}
+	tx := c.next.db.Begin()
+	n.db.Create(&User{})
+	tx.Commit()
+}

@@ -54,6 +54,9 @@ type Paths struct {
 	// types tells the begins, and the types of transactions, each by a
 	// declaration too.
 	types Types
+	// walk is the walk of the last Of, kept for the next so that its maps
+	// keep the room they grew to.
+	walk *walk
 }
 
 // NewPaths is a Paths that has read nothing yet, for a package of module,
@@ -76,7 +79,21 @@ func (ps *Paths) Of(v ssa.Value) Path {
 	if p, ok := ps.known[v]; ok {
 		return p
 	}
-	p := ps.of(v, &walk{on: make(map[ssa.Value]int), ways: make(map[wayStep]int), phis: make(map[*ssa.Phi]Path), leans: make(map[*ssa.Phi]leaning), low: math.MaxInt})
+	w := ps.walk
+	if w == nil {
+		w = &walk{on: make(map[ssa.Value]int), ways: make(map[wayStep]int), phis: make(map[*ssa.Phi]Path), leans: make(map[*ssa.Phi]leaning)}
+		ps.walk = w
+	}
+	// A walk that read no phi leaves its maps empty. Clearing a map takes
+	// time in the room it has, so only what was written is cleared.
+	if len(w.ways) > 0 {
+		clear(w.on)
+		clear(w.ways)
+		clear(w.phis)
+		clear(w.leans)
+	}
+	w.way, w.low, w.from, w.holds = w.way[:0], math.MaxInt, 0, anyFrom
+	p := ps.of(v, w)
 	ps.known[v] = p
 	return p
 }
@@ -108,14 +125,62 @@ type walk struct {
 	// chain of branches inside a loop linear.
 	leans map[*ssa.Phi]leaning
 	low   int
+	// from is the depth of the way when the innermost field selection
+	// still being read began. A value deeper than from was put on the way
+	// since, so no field lies between it and what is read now. An edge
+	// that comes back to a value no deeper than from went around a loop
+	// that selects a field, and gives more than that value (issue #236).
+	from int
+	// holds is the span of from that what was read for the innermost value
+	// on the way, since the innermost field selection, holds for.
+	holds span
+}
+
+// span is the values of walk.from that an answer holds for: above <= from
+// and from < below. An answer that took an edge for one that comes back to
+// the value at depth d holds while from < d, and one that did not, while
+// from >= d. An answer read on one span holds on the whole of it, so it is
+// reused under each field selection that a chain of branches makes, not
+// read again for each (issue #236).
+type span struct {
+	above, below int
+}
+
+// anyFrom is the span of an answer that compared no depth with from.
+var anyFrom = span{0, math.MaxInt}
+
+// and is the span both s and t hold for.
+func (s span) and(t span) span {
+	return span{max(s.above, t.above), min(s.below, t.below)}
+}
+
+// has reports whether s holds for from.
+func (s span) has(from int) bool {
+	return s.above <= from && from < s.below
+}
+
+// note narrows s to the from that compare with depth d as from does.
+func (s span) note(d, from int) span {
+	if d > from {
+		return span{s.above, min(s.below, d)}
+	}
+	return span{max(s.above, d), s.below}
 }
 
 // leaning is an answer that holds while the way is way, the way it was read
-// on. It may have met any value on the way below what it leans on, and one
-// of them may leave the way while what it leans on stays (issue #241).
+// on, and walk.from is in holds. It may have met any value on the way below
+// what it leans on, and one of them may leave the way while what it leans on
+// stays (issue #241).
 type leaning struct {
-	path Path
-	way  int
+	path  Path
+	way   int
+	holds span
+}
+
+// mark is what enter returns, for leave to restore.
+type mark struct {
+	low   int
+	holds span
 }
 
 // wayStep is a way, by its id, with one more value put on it.
@@ -132,8 +197,8 @@ func (w *walk) id() int {
 	return w.way[len(w.way)-1]
 }
 
-// enter puts v on the way, and returns the low to restore when it leaves.
-func (w *walk) enter(v ssa.Value) int {
+// enter puts v on the way, and returns what to restore when it leaves.
+func (w *walk) enter(v ssa.Value) mark {
 	step := wayStep{w.id(), v}
 	id, ok := w.ways[step]
 	if !ok {
@@ -142,33 +207,39 @@ func (w *walk) enter(v ssa.Value) int {
 	}
 	w.way = append(w.way, id)
 	w.on[v] = len(w.way)
-	low := w.low
+	m := mark{w.low, w.holds}
 	w.low = math.MaxInt
-	return low
+	w.holds = anyFrom
+	return m
 }
 
 // leave takes v off the way. It reports whether what was read for v leans
-// on nothing still on the way.
-func (w *walk) leave(v ssa.Value, low int) bool {
+// on nothing still on the way, and the span of from it holds for.
+func (w *walk) leave(v ssa.Value, m mark) (bool, span) {
 	lean := w.low
 	own := lean >= w.on[v]
 	delete(w.on, v)
 	w.way = w.way[:len(w.way)-1]
+	low := m.low
 	if !own {
 		low = min(low, lean)
 	}
 	w.low = low
-	return own
+	holds := w.holds
+	w.holds = m.holds.and(holds)
+	return own, holds
 }
 
-// leaned is the answer kept for v, while the way is the one it was read on.
-// It does not lower low: each phi on the way was on it when the answer was
-// read, and its low was lowered then.
+// leaned is the answer kept for v, while the way is the one it was read on
+// and from is in the span it holds for. It does not lower low: each phi on
+// the way was on it when the answer was read, and its low was lowered then.
+// What reads it holds for that span too.
 func (w *walk) leaned(v *ssa.Phi) (Path, bool) {
 	l, ok := w.leans[v]
-	if !ok || l.way != w.id() {
+	if !ok || l.way != w.id() || !l.holds.has(w.from) {
 		return Path{}, false
 	}
+	w.holds = w.holds.and(l.holds)
 	return l.path, true
 }
 
@@ -192,9 +263,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 			return ps.of(v.X, w)
 		}
 	case *ssa.FieldAddr:
-		return ps.of(v.X, w).with(fieldOf(v.X.Type(), v.Field))
+		return ps.selected(v.X, v.Field, w)
 	case *ssa.Field:
-		return ps.of(v.X, w).with(fieldOf(v.X.Type(), v.Field))
+		return ps.selected(v.X, v.Field, w)
 	case *ssa.ChangeType:
 		return ps.of(v.X, w)
 	case *ssa.MakeInterface:
@@ -227,9 +298,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 		case !ok:
 			return Path{base: v, unknown: true}
 		case len(whole) == 1 && !fields && !w.meet(v):
-			low := w.enter(v)
+			m := w.enter(v)
 			p := ps.of(whole[0].Val, w)
-			w.leave(v, low)
+			w.leave(v, m)
 			return p
 		}
 	case *ssa.Call:
@@ -246,19 +317,30 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 		if p, ok := w.leaned(v); ok {
 			return p
 		}
-		low := w.enter(v)
+		m := w.enter(v)
 		p, ok := ps.samePhi(v, w)
 		if !ok {
 			p = Path{base: v}
 		}
-		if w.leave(v, low) {
+		if own, holds := w.leave(v, m); own {
 			w.phis[v] = p
 		} else {
-			w.leans[v] = leaning{path: p, way: w.id()}
+			w.leans[v] = leaning{path: p, way: w.id(), holds: holds}
 		}
 		return p
 	}
 	return Path{base: v}
+}
+
+// selected is the handle of field i of x. It reads x with from set to the
+// depth of the way now, so that no edge comes back to a value already on it
+// (see walk.from). What it reads then holds whatever from is outside.
+func (ps *Paths) selected(x ssa.Value, i int, w *walk) Path {
+	from, holds := w.from, w.holds
+	w.from, w.holds = len(w.way), anyFrom
+	p := ps.of(x, w)
+	w.from, w.holds = from, holds
+	return p.with(fieldOf(x.Type(), i))
 }
 
 // with extends p with f. A handle that is not known stays not known.
@@ -511,15 +593,20 @@ func (ps *Paths) binds(fn *types.Func, recv types.Type) bool {
 
 // samePhi is the handle every edge of a phi gives, when they all give one.
 // An edge that comes back around a loop, to this phi or to the phi of an
-// outer loop still on the way, gives nothing new. A phi whose every edge
-// comes back is the outermost phi it comes back to.
+// outer loop still on the way, gives nothing new, unless a field is selected
+// on the way back to that phi (issue #236). A phi whose every edge comes
+// back is the outermost phi it comes back to.
 func (ps *Paths) samePhi(v *ssa.Phi, w *walk) (Path, bool) {
 	var p, back Path
 	found := false
 	for _, e := range v.Edges {
 		q := ps.of(e, w)
 		if phi, ok := q.base.(*ssa.Phi); ok && q.Depth() == 0 {
-			if d, on := w.on[phi]; on {
+			d, on := w.on[phi]
+			if on {
+				w.holds = w.holds.note(d, w.from)
+			}
+			if on && d > w.from {
 				if back.base == nil || d < w.on[back.base] {
 					back = q
 				}

@@ -252,17 +252,16 @@ trap 'kill $(jobs -p) 2>/dev/null; wait; cleanup; exit 130' INT TERM
 controls() {
 
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
-# is a plausible slip in internal/handle/handle.go. The proofs hold for any
-# model of the SSA that passes Graph.wf, but a theorem about the rule is false
-# of a rule with a bug.
+# is a plausible slip in internal/handle/handle.go. A theorem about the rule
+# is false of a rule with a bug.
 control "a field selection forgets its field" proof/Txbypass/Handle/Rule.lean \
-    's/\| \.field x i => \(g\.ofF var f way x\)\.with i/| .field x i => g.ofF var f way x/' \
+    's/\| \.field x i => \(g\.ofF var f way \(var\.across near\) x\)\.with i/| .field x i => g.ofF var f way (var.across near) x/' \
     ./proof/verify.sh
 control "two edges that differ do not end the loop of samePhi" proof/Txbypass/Handle/Rule.lean \
     's/if p = q then some \(some q, s\.2\) else none/some (some q, s.2)/' \
     ./proof/verify.sh
 control "an edge comes back to a φ-node that is not on the way" proof/Txbypass/Handle/Rule.lean \
-    's/ && decide \(q\.base ∈ way\)//' \
+    's/ && decide \(q\.base ∈ near\)//' \
     ./proof/verify.sh
 control "an edge that selects a field comes back too" proof/Txbypass/Handle/Rule.lean \
     's/g\.isPhi q\.base && q\.fields\.isEmpty && decide/g.isPhi q.base \&\& decide/' \
@@ -274,10 +273,13 @@ control "a variable that is met again is read again" proof/Txbypass/Handle/Rule.
     's/\| \.var x => if v ∈ way then/| .var x => if false then/' \
     ./proof/verify.sh
 control "the rule of #97 is the rule that fixed it" proof/Txbypass/Handle/Rule.lean \
-    's/\| \.selfOnly => q\.base == v && q\.fields\.isEmpty/| .selfOnly => g.isPhi q.base \&\& q.fields.isEmpty \&\& decide (q.base ∈ way)/' \
+    's/\| \.selfOnly => q\.base == v && q\.fields\.isEmpty/| .selfOnly => g.isPhi q.base \&\& q.fields.isEmpty \&\& decide (q.base ∈ near)/' \
     ./proof/verify.sh
 control "the rule of #113 is the rule that fixed it" proof/Txbypass/Handle/Rule.lean \
     's/var == \.noBack \|\| //' \
+    ./proof/verify.sh
+control "an edge comes back to a φ-node on the way across a field, as before #236" proof/Txbypass/Handle/Rule.lean \
+    's/if var = \.acrossField then near else \[\]/near/' \
     ./proof/verify.sh
 
 # What a run is, in proof/Txbypass/Handle/Run.lean.
@@ -369,7 +371,7 @@ walkdiff=(bash -c 'cd proof && lake build txbypassmodel >/dev/null 2>&1 && cd ..
 # Each bug is a plausible slip in the memory of the walk, in
 # internal/handle/handle.go.
 control "an answer that leans on a φ-node still on the way is kept as its own, as #113 kept one" internal/handle/handle.go \
-    's/if w\.leave\(v, low\) \{/if w.leave(v, low) || v != nil {/' \
+    's/if own, holds := w\.leave\(v, m\); own \{/if own, holds := w.leave(v, m); own || holds.below > 0 {/' \
     "${walkdiff[@]}"
 control "a way is known by the value on top of it alone, so a leaning answer is reused on a way that differs below, as before #241" internal/handle/handle.go \
     's/step := wayStep\{w\.id\(\), v\}/step := wayStep{0, v}/' \
@@ -386,6 +388,12 @@ control "a value put on the way keeps the low of the values before it" internal/
 control "a value that leans does not pass its lean to the value below it" internal/handle/handle.go \
     's/\tif !own \{\n\t\tlow = min\(low, lean\)\n\t\}\n//' \
     "${walkdiff[@]}"
+control "Go: an edge comes back to a φ-node on the way across a field, as before #236" internal/handle/handle.go \
+    's/on && d > w\.from \{/on {/' \
+    "${walkdiff[@]}"
+control "Go: a leaning answer is reused whatever span of from it holds for" internal/handle/handle.go \
+    's/ \|\| !l\.holds\.has\(w\.from\) \{/ {/' \
+    "${walkdiff[@]}"
 control "a φ-node whose every edge comes back is the innermost φ-node it comes back to, in Go" internal/handle/handle.go \
     's/d < w\.on\[back\.base\]/d > w.on[back.base]/' \
     "${walkdiff[@]}"
@@ -394,13 +402,13 @@ control "a φ-node whose every edge comes back is the innermost φ-node it comes
 # makes the port differ from the Go code, or makes a graph of
 # WalkCounter.lean or Graph.walk_none false of it.
 control "the port reuses a leaning answer once a value deeper on its way has left it" proof/Txbypass/Handle/Walk.lean \
-    's/else if l\.way = W then some l else none/else if l.way.drop (l.way.length - W.length) = W then some l else none/' \
+    's/else if l\.way = W ∧ l\.holds\.has/else if l.way.drop (l.way.length - W.length) = W ∧ l.holds.has/' \
     ./proof/verify.sh
 control "the port's leave does not pass the lean to the value below it" proof/Txbypass/Handle/Walk.lean \
     's/let low\x27 := if own then low else some \(lowMin low \(m\.low\.getD 0\)\)/let low\x27 := low/' \
     "${walkdiff[@]}"
 control "the port's scan reads on after two edges differ" proof/Txbypass/Handle/Walk.lean \
-    's/\| none => \(none, r\.2\)/| none => g.walkEdges mv k W v es (g.measure_edge h).2 s r.2/' \
+    's/\| none => \(none, m\x27\)/| none => g.walkEdges mv k W N v es (g.measure_edge h).2 s m\x27/' \
     ./proof/verify.sh
 
 # Errors in memory: region.Stored and program.LastStored.

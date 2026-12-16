@@ -8,18 +8,18 @@ proof meets
 namespace Txbypass.Handle
 
 /-- Edges that agree, or came back, leave the handle they agree on. -/
-theorem Variant.scan_uniform {var : Variant} {g : Graph} {way : List Nat} {v : Nat}
-    {x : Path} (hx : var.skipped g way v x = false) :
+theorem Variant.scan_uniform {var : Variant} {g : Graph} {way near : List Nat} {v : Nat}
+    {x : Path} (hx : var.skipped g near v x = false) :
     ∀ (qs : List Path) (s : Scan), (s.1 = none ∨ s.1 = some x) →
-      (∀ q ∈ qs, var.skipped g way v q = true ∨ q = x) →
-      ∃ s', var.scan g way v s qs = some s' ∧ (x ∈ qs ∨ s.1 = some x → s'.1 = some x) := by
+      (∀ q ∈ qs, var.skipped g near v q = true ∨ q = x) →
+      ∃ s', var.scan g way near v s qs = some s' ∧ (x ∈ qs ∨ s.1 = some x → s'.1 = some x) := by
   intro qs
   induction qs with
   | nil => intro s _ _; exact ⟨s, by simp [Variant.scan], by simp⟩
   | cons q qs ih =>
     intro s hs hq
     obtain ⟨p, back⟩ := s
-    have step : ∃ s1, var.scanStep g way v (p, back) q = some s1 ∧
+    have step : ∃ s1, var.scanStep g way near v (p, back) q = some s1 ∧
         (s1.1 = none ∨ s1.1 = some x) ∧ (q = x ∨ p = some x → s1.1 = some x) := by
       unfold Variant.scanStep
       rcases hq q (List.mem_cons_self) with hk | rfl
@@ -54,9 +54,9 @@ theorem Variant.scan_uniform {var : Variant} {g : Graph} {way : List Nat} {v : N
       · exact hmem (Or.inr (hs1'' (Or.inr h)))
 
 /-- Edges that all came back leave the outermost value they came back to. -/
-theorem Variant.scan_back {var : Variant} {g : Graph} {way : List Nat} {v : Nat} :
-    ∀ (qs : List Path) (s : Scan), (∀ q ∈ qs, var.skipped g way v q = true) →
-      ∃ s', var.scan g way v s qs = some s' ∧ s'.1 = s.1 ∧
+theorem Variant.scan_back {var : Variant} {g : Graph} {way near : List Nat} {v : Nat} :
+    ∀ (qs : List Path) (s : Scan), (∀ q ∈ qs, var.skipped g near v q = true) →
+      ∃ s', var.scan g way near v s qs = some s' ∧ s'.1 = s.1 ∧
         (∀ q ∈ qs, ∃ b, s'.2 = some b ∧ way.idxOf q.base ≤ way.idxOf b.base) ∧
         (∀ b0, s.2 = some b0 → ∃ b, s'.2 = some b ∧ way.idxOf b0.base ≤ way.idxOf b.base) ∧
         (∀ b, s'.2 = some b → b ∈ qs ∨ s.2 = some b) := by
@@ -70,7 +70,7 @@ theorem Variant.scan_back {var : Variant} {g : Graph} {way : List Nat} {v : Nat}
     intro s hq
     obtain ⟨p, back⟩ := s
     have hk := hq q List.mem_cons_self
-    have step : ∃ s1, var.scanStep g way v (p, back) q = some s1 ∧ s1.1 = p ∧
+    have step : ∃ s1, var.scanStep g way near v (p, back) q = some s1 ∧ s1.1 = p ∧
         (∃ b, s1.2 = some b ∧ way.idxOf q.base ≤ way.idxOf b.base ∧ (b = q ∨ back = some b)) ∧
         (∀ b0, back = some b0 → ∃ b, s1.2 = some b ∧ way.idxOf b0.base ≤ way.idxOf b.base) := by
       unfold Variant.scanStep

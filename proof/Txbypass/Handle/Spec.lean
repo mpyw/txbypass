@@ -3,19 +3,19 @@ import Txbypass.Handle.Complete
 /-!
 # What `of` answers for a way, from the runs
 
-`Spec g f W v` is what the completeness proof shows of `ofF f W v`. The lemmas
+`Spec g f W N v` is what the completeness proof shows of `ofF f W N v`. The lemmas
 after it say what a run of each kind of value is, in terms of the runs of
 the values it reads.
 -/
 
 namespace Txbypass.Handle
 
-/-- What `ofF f W v` is, from the runs of `v` that stop at `W`. -/
-def Spec (g : Graph) (f : Nat) (W : List Nat) (v : Nat) : Prop :=
+/-- What `ofF f W N v` is, from the runs of `v` that stop at `W`. -/
+def Spec (g : Graph) (f : Nat) (W N : List Nat) (v : Nat) : Prop :=
   (∀ x : Path, (∀ r gs, r ∉ W → Run g W v r gs → r = x.base ∧ gs = x.fields) →
-      (∃ r gs, r ∉ W ∧ Run g W v r gs) → g.ofF .real f W v = x) ∧
+      (∃ r gs, r ∉ W ∧ Run g W v r gs) → g.ofF .real f W N v = x) ∧
   ((¬ ∃ r gs, r ∉ W ∧ Run g W v r gs) → (∃ r gs, Run g W v r gs) →
-      ∃ q ∈ W, g.isPhi q = true ∧ g.ofF .real f W v = ⟨q, []⟩ ∧ Run g W v q [] ∧
+      ∃ q ∈ N, g.isPhi q = true ∧ g.ofF .real f W N v = ⟨q, []⟩ ∧ Run g W v q [] ∧
         ∀ q' gs', Run g W v q' gs' → W.idxOf q' ≤ W.idxOf q)
 
 theorem Run.root_inv {g : Graph} {W : List Nat} {v r : Nat} {gs : List Nat}

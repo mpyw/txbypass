@@ -8,7 +8,9 @@ import Txbypass.Handle.Rule
 `Graph.walkEdges` the loop of `(*Paths).samePhi`, with the memory of one
 `walk`: `phis`, `leans` and `low`. The way, `walk.on` and `walk.way`, is an
 argument, innermost first as in `Rule.lean`, since the Go code pushes it on
-the way in and pops it on the way out. A value's depth in Go is its place in
+the way in and pops it on the way out. So is `near`, the start of the way
+since the innermost field selection, which Go keeps as `walk.from`, the
+depth the way had there. A value's depth in Go is its place in
 `walk.way` counted from 1, which is `depth` below. Go keeps an id for each
 way, not its values: two ways have one id just when they hold the same
 values in order, so `l.way = W` here is `l.way == w.id()` there.
@@ -26,27 +28,61 @@ read as a root.
 
 namespace Txbypass.Handle
 
-/-- An answer kept while the way is `way`: `leaning` (`handle.go`). It leans
-on the value at `depth` of the way, which only the wrong ways of `Memo` read:
-the walk at `main` reuses it only on the way it was read on, and does not
-lower `low`, since each φ-node on the way was on it when the answer was read,
-and its `low` was lowered then. -/
+/-- The values of `walk.from` an answer holds for: `above ≤ from` and
+`from < below`, with `below = none` where Go holds `math.MaxInt` (`span` in
+`handle.go`). `from` is the depth of the way where the innermost field
+selection began: `W.length - N.length`. -/
+structure Span where
+  above : Nat
+  below : Option Nat
+  deriving DecidableEq, Repr
+
+/-- `anyFrom`: an answer that compared no depth with `from`. -/
+def Span.any : Span := ⟨0, none⟩
+
+/-- `span.and`. -/
+def Span.and (s t : Span) : Span :=
+  ⟨max s.above t.above, match s.below, t.below with
+    | none, b => b
+    | a, none => a
+    | some a, some b => some (min a b)⟩
+
+/-- `span.has`. -/
+def Span.has (s : Span) (from' : Nat) : Bool :=
+  decide (s.above ≤ from') && match s.below with
+    | none => true
+    | some b => decide (from' < b)
+
+/-- `span.note`: an edge came back to the value at depth `d` just when
+`from' < d`. -/
+def Span.note (s : Span) (d from' : Nat) : Span :=
+  if from' < d then s.and ⟨0, some d⟩ else s.and ⟨d, none⟩
+
+/-- An answer kept while the way is `way` and `from` is in `holds`:
+`leaning` (`handle.go`). It leans on the value at `depth` of the way, which
+only the wrong ways of `Memo` read: the walk at `main` reuses it only on the
+way it was read on, and does not lower `low`, since each φ-node on the way
+was on it when the answer was read, and its `low` was lowered then. -/
 structure Leaning where
   path : Path
   way : List Nat
+  holds : Span
   depth : Nat
   deriving DecidableEq, Repr
 
 /-- What one `walk` remembers. `low` is `none` where Go holds `math.MaxInt`.
-A map is a list, newest first, so an assignment shadows the older entry. -/
+`holds` is the span of `from` that what was read for the innermost value on
+the way holds for. A map is a list, newest first, so an assignment shadows
+the older entry. -/
 structure Mem where
   phis : List (Nat × Path)
   leans : List (Nat × Leaning)
   low : Option Nat
+  holds : Span
   deriving Repr
 
 /-- The memory of a new walk (`handle.go`, `Of`). -/
-def Mem.empty : Mem := ⟨[], [], none⟩
+def Mem.empty : Mem := ⟨[], [], none, Span.any⟩
 
 /-- `min`, with `none` the largest. -/
 def lowMin : Option Nat → Nat → Nat
@@ -60,26 +96,27 @@ def depth (W : List Nat) (v : Nat) : Nat := W.length - W.idxOf v
 /-- The value at depth `d` of the way. -/
 def atDepth (W : List Nat) (d : Nat) : Option Nat := W.reverse[d - 1]?
 
-/-- `walk.leaned`: the answer kept for `v`, while the way `W` is the way it
-was read on. With `depthOnly`, while the value it leans on is still at its
-depth (#241). -/
-def Mem.leaned (m : Mem) (depthOnly : Bool) (W : List Nat) (v : Nat) : Option Leaning :=
+/-- `walk.leaned`: the answer kept for `v`, while the way `W` is the one it
+was read on, and `from`, given by `N`, is in the span it holds for. With
+`depthOnly`, while the value it leans on is still at its depth (#241). -/
+def Mem.leaned (m : Mem) (depthOnly : Bool) (W N : List Nat) (v : Nat) : Option Leaning :=
   match m.leans.lookup v with
   | none => none
   | some l =>
     if depthOnly then
       if l.depth ≤ W.length ∧ atDepth W l.depth = atDepth l.way l.depth then some l else none
-    else if l.way = W then some l else none
+    else if l.way = W ∧ l.holds.has (W.length - N.length) = true then some l else none
 
-/-- `walk.leave`: given the low to restore, and the way `W` the value leaves
-to, the memory after it leaves, its `lean` and whether it is `own`. `d` is
-the depth the value had. -/
-def Mem.leave (m : Mem) (low : Option Nat) (d : Nat) : Mem × Option Nat × Bool :=
+/-- `walk.leave`: given the low and the span to restore, the memory after
+the value leaves, its `lean` and whether it is `own`. `d` is the depth the
+value had. -/
+def Mem.leave (m : Mem) (low : Option Nat) (holds : Span) (d : Nat) :
+    Mem × Option Nat × Bool :=
   let own := match m.low with
     | none => true
     | some l => decide (d ≤ l)
   let low' := if own then low else some (lowMin low (m.low.getD 0))
-  ({ m with low := low' }, m.low, own)
+  ({ m with low := low', holds := holds.and m.holds }, m.low, own)
 
 /-- What a φ-node's scan leaves, as `samePhi` returns it (`handle.go`). -/
 def finish (v : Nat) : Option Scan → Option Path
@@ -208,25 +245,27 @@ mutual
 
 /-- `(*Paths).of` (`handle.go`), with the memory of the walk. -/
 def Graph.walkOf (g : Graph) (mv : Memo) :
-    (k : Nat) → (W : List Nat) → (v : Nat) → g.measureOf W v < k → Mem → Path × Mem
-  | 0, _, _, h, _ => absurd h (Nat.not_lt_zero _)
-  | k + 1, W, v, hk, m =>
+    (k : Nat) → (W N : List Nat) → (v : Nat) → g.measureOf W v < k → Mem → Path × Mem
+  | 0, _, _, _, h, _ => absurd h (Nat.not_lt_zero _)
+  | k + 1, W, N, v, hk, m =>
     match h : g.node v with
     | .root => (⟨v, []⟩, m)
     | .copy x =>
-      if hx : x < v then g.walkOf mv k W x (g.measure_read hx (g.node_lt (by simp [h])) hk) m
+      if hx : x < v then g.walkOf mv k W N x (g.measure_read hx (g.node_lt (by simp [h])) hk) m
       else (⟨v, []⟩, m)
     | .field x i =>
       if hx : x < v then
-        let r := g.walkOf mv k W x (g.measure_read hx (g.node_lt (by simp [h])) hk) m
-        (r.1.with i, r.2)
+        let r := g.walkOf mv k W [] x (g.measure_read hx (g.node_lt (by simp [h])) hk)
+          { m with holds := Span.any }
+        (r.1.with i, { r.2 with holds := m.holds })
       else (⟨v, []⟩, m)
     | .var x =>
       if hv : v ∈ W then (⟨v, []⟩, { m with low := some (lowMin m.low (depth W v)) })
       else
-        let r := g.walkOf mv k (v :: W) x
-          (g.measure_push hv (g.node_lt (by simp [h])) hk x).1 { m with low := none }
-        (r.1, (r.2.leave m.low (W.length + 1)).1)
+        let r := g.walkOf mv k (v :: W) (v :: N) x
+          (g.measure_push hv (g.node_lt (by simp [h])) hk x).1
+          { m with low := none, holds := Span.any }
+        (r.1, (r.2.leave m.low m.holds (W.length + 1)).1)
     | .phi es =>
       match (if mv = .none then none else m.phis.lookup v) with
       | some p => (p, m)
@@ -234,38 +273,45 @@ def Graph.walkOf (g : Graph) (mv : Memo) :
         if hv : v ∈ W then (⟨v, []⟩, { m with low := some (lowMin m.low (depth W v)) })
         else
           match (if mv = .ownOnly ∨ mv = .none then none
-              else if mv = .anyWay then m.leans.lookup v else m.leaned (mv = .depthOnly) W v) with
+              else if mv = .anyWay then m.leans.lookup v else m.leaned (mv = .depthOnly) W N v) with
           | some l =>
-            (l.path, if mv = .real then m else { m with low := some (lowMin m.low l.depth) })
+            (l.path, if mv = .real then { m with holds := m.holds.and l.holds }
+              else { m with low := some (lowMin m.low l.depth) })
           | none =>
-            let r := g.walkEdges mv k (v :: W) v es (by
+            let r := g.walkEdges mv k (v :: W) (v :: N) v es (by
               have := (g.measure_push hv (g.node_lt (by simp [h])) hk 0).2
-              simpa [Graph.succs, h, Node.ops] using this) (none, none) { m with low := none }
+              simpa [Graph.succs, h, Node.ops] using this) (none, none)
+              { m with low := none, holds := Span.any }
             let p := (finish v r.1).getD ⟨v, []⟩
-            let (m', lean, own) := r.2.leave m.low (W.length + 1)
+            let (m', lean, own) := r.2.leave m.low m.holds (W.length + 1)
             if own ∨ mv = .keepLeaning then (p, { m' with phis := (v, p) :: m'.phis })
             else
               let d := lean.getD 0
-              (p, { m' with leans := (v, ⟨p, W, d⟩) :: m'.leans })
+              (p, { m' with leans := (v, ⟨p, W, r.2.holds, d⟩) :: m'.leans })
 
 /-- The loop of `samePhi` (`handle.go`): each edge in order, until two that
-do not come back differ. `W` holds the φ-node `v`. -/
+do not come back differ. `W` and `N` hold the φ-node `v`. -/
 def Graph.walkEdges (g : Graph) (mv : Memo) :
-    (k : Nat) → (W : List Nat) → (v : Nat) → (es : List Nat) → g.measureEdges W es < k →
+    (k : Nat) → (W N : List Nat) → (v : Nat) → (es : List Nat) → g.measureEdges W es < k →
       Scan → Mem → Option Scan × Mem
-  | 0, _, _, _, h, _, _ => absurd h (Nat.not_lt_zero _)
-  | _ + 1, _, _, [], _, s, m => (some s, m)
-  | k + 1, W, v, e :: es, h, s, m =>
-    let r := g.walkOf mv k W e (g.measure_edge h).1 m
-    match Variant.real.scanStep g W v s r.1 with
-    | none => (none, r.2)
-    | some s' => g.walkEdges mv k W v es (g.measure_edge h).2 s' r.2
+  | 0, _, _, _, _, h, _, _ => absurd h (Nat.not_lt_zero _)
+  | _ + 1, _, _, _, [], _, s, m => (some s, m)
+  | k + 1, W, N, v, e :: es, h, s, m =>
+    let r := g.walkOf mv k W N e (g.measure_edge h).1 m
+    -- `samePhi` compares the depth of a value on the way that an edge gave
+    -- with `from`, and the answer holds only where they compare so.
+    let m' := if g.isPhi r.1.base ∧ r.1.fields = [] ∧ r.1.base ∈ W then
+        { r.2 with holds := r.2.holds.note (depth W r.1.base) (W.length - N.length) }
+      else r.2
+    match Variant.real.scanStep g W N v s r.1 with
+    | none => (none, m')
+    | some s' => g.walkEdges mv k W N v es (g.measure_edge h).2 s' m'
 
 end
 
 /-- `(*Paths).Of` (`handle.go`): a new walk for each value asked. -/
 def Graph.walkWith (g : Graph) (mv : Memo) (v : Nat) : Path :=
-  (g.walkOf mv (g.measureOf [] v + 1) [] v (Nat.lt_succ_self _) Mem.empty).1
+  (g.walkOf mv (g.measureOf [] v + 1) [] [] v (Nat.lt_succ_self _) Mem.empty).1
 
 /-- `Of` at `main`. -/
 def Graph.walk (g : Graph) (v : Nat) : Path := g.walkWith .real v

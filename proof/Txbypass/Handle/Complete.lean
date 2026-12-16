@@ -41,20 +41,35 @@ theorem Run.nil_of_reach {g : Graph} (hf : g.fieldFree = true) {W : List Nat} {x
 
 /-- What the proof keeps true of the way: its values are φ-nodes and
 variables, each once, each of the graph, and each reaches the value being read
-by one step or more. -/
-def Inv (g : Graph) (W : List Nat) (v : Nat) : Prop :=
-  WayOK g W ∧ W.Nodup ∧ (∀ q ∈ W, q < g.n) ∧ (∀ q ∈ W, ∃ y ∈ g.succs q, Reach g y v)
+by one step or more. `near` is a part of the way, and the value being read
+reaches no value of the way outside it: one would be across a field selected
+inside a loop. -/
+def Inv (g : Graph) (W N : List Nat) (v : Nat) : Prop :=
+  WayOK g W ∧ W.Nodup ∧ (∀ q ∈ W, q < g.n) ∧ (∀ q ∈ W, ∃ y ∈ g.succs q, Reach g y v) ∧
+    (∀ q ∈ N, q ∈ W) ∧ (∀ q ∈ W, q ∉ N → ¬ Reach g v q)
 
-theorem Inv.step {g : Graph} {W : List Nat} {v x : Nat} (h : Inv g W v) (hx : x ∈ g.succs v) :
-    Inv g W x :=
+theorem Inv.step {g : Graph} {W N : List Nat} {v x : Nat} (h : Inv g W N v)
+    (hx : x ∈ g.succs v) : Inv g W N x :=
   ⟨h.1, h.2.1, h.2.2.1, fun q hq => by
-    obtain ⟨y, hy, hr⟩ := h.2.2.2 q hq
-    exact ⟨y, hy, .tail hr hx⟩⟩
+    obtain ⟨y, hy, hr⟩ := h.2.2.2.1 q hq
+    exact ⟨y, hy, .tail hr hx⟩, h.2.2.2.2.1,
+    fun q hq hqN hr => h.2.2.2.2.2 q hq hqN (Reach.head hx hr)⟩
 
-theorem Inv.push {g : Graph} {W : List Nat} {v x : Nat} (h : Inv g W v) (hx : x ∈ g.succs v)
-    (hk : (∃ es, g.node v = .phi es) ∨ (∃ x, g.node v = .var x)) (hvW : v ∉ W) (hn : v < g.n) :
-    Inv g (v :: W) x := by
-  refine ⟨h.1.cons hk, List.nodup_cons.mpr ⟨hvW, h.2.1⟩, ?_, ?_⟩
+/-- Below a field selection, which `Graph.fieldFree` keeps off every cycle,
+the value read reaches no value of the way. -/
+theorem Inv.across {g : Graph} (hf : g.fieldFree = true) {W N : List Nat} {v x i : Nat}
+    (h : Inv g W N v) (hn : g.node v = .field x i) : Inv g W [] x := by
+  have hx : x ∈ g.succs v := by simp [Graph.succs, hn, Node.ops]
+  refine ⟨h.1, h.2.1, h.2.2.1, fun q hq => ?_, by simp, fun q hq _ hr => ?_⟩
+  · obtain ⟨y, hy, hr⟩ := h.2.2.2.1 q hq
+    exact ⟨y, hy, .tail hr hx⟩
+  · obtain ⟨y, hy, hry⟩ := h.2.2.2.1 q hq
+    exact Graph.fieldFree_spec hf hn ⟨x, hx, Reach.trans hr (Reach.head hy hry)⟩
+
+theorem Inv.push {g : Graph} {W N : List Nat} {v x : Nat} (h : Inv g W N v)
+    (hx : x ∈ g.succs v) (hk : (∃ es, g.node v = .phi es) ∨ (∃ x, g.node v = .var x))
+    (hvW : v ∉ W) (hn : v < g.n) : Inv g (v :: W) (v :: N) x := by
+  refine ⟨h.1.cons hk, List.nodup_cons.mpr ⟨hvW, h.2.1⟩, ?_, ?_, ?_, ?_⟩
   · intro q hq
     rcases List.mem_cons.mp hq with rfl | hq
     · exact hn
@@ -62,10 +77,18 @@ theorem Inv.push {g : Graph} {W : List Nat} {v x : Nat} (h : Inv g W v) (hx : x 
   · intro q hq
     rcases List.mem_cons.mp hq with rfl | hq
     · exact ⟨x, hx, .refl _⟩
-    · obtain ⟨y, hy, hr⟩ := h.2.2.2 q hq
+    · obtain ⟨y, hy, hr⟩ := h.2.2.2.1 q hq
       exact ⟨y, hy, .tail hr hx⟩
+  · intro q hq
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (h.2.2.2.2.1 q hq)
+  · intro q hq hqN hr
+    have hqv : q ≠ v := fun e => hqN (e ▸ List.mem_cons_self)
+    have hqW := (List.mem_cons.mp hq).resolve_left hqv
+    exact h.2.2.2.2.2 q hqW (fun m => hqN (List.mem_cons_of_mem _ m)) (Reach.head hx hr)
 
-theorem Inv.length_lt {g : Graph} {W : List Nat} {v : Nat} (h : Inv g W v) (hvW : v ∉ W)
+theorem Inv.length_lt {g : Graph} {W N : List Nat} {v : Nat} (h : Inv g W N v) (hvW : v ∉ W)
     (hn : v < g.n) : W.length < g.n := by
   have hnd : (v :: W).Nodup := List.nodup_cons.mpr ⟨hvW, h.2.1⟩
   have hsub : (v :: W) ⊆ List.range g.n := by

@@ -32,8 +32,8 @@ theorem of_root {g : Graph} {v : Nat} (h : g.node v = .root) : g.of v = ⟨v, []
   obtain ⟨f, hf⟩ := fuel_succ g
   simp [Graph.of, hf, Graph.ofF, h]
 
-theorem ofF_root {g : Graph} {f : Nat} {W : List Nat} {v : Nat} (h : g.node v = .root) :
-    g.ofF .real (f + 1) W v = ⟨v, []⟩ := by
+theorem ofF_root {g : Graph} {f : Nat} {W N : List Nat} {v : Nat} (h : g.node v = .root) :
+    g.ofF .real (f + 1) W N v = ⟨v, []⟩ := by
   simp [Graph.ofF, h]
 
 theorem foldl_keep {g : Graph} {var : HoldVariant} {txs : List Path} {f : Nat} {fs : List Nat} :
@@ -238,17 +238,17 @@ differ. -/
 theorem ofF_two_begins {g : Graph} {v b1 b2 : Nat} {es : List Nat}
     (hv : g.node v = .phi es) (h1 : b1 ∈ es) (h2 : b2 ∈ es) (hne : b1 ≠ b2)
     (hr1 : g.node b1 = .root) (hr2 : g.node b2 = .root) (f : Nat) :
-    g.ofF .real (f + 2) [] v = ⟨v, []⟩ := by
-  have e : g.ofF .real (f + 2) [] v =
-      (Variant.real.samePhi g [v] v (es.map (g.ofF .real (f + 1) [v]))).getD ⟨v, []⟩ := by
+    g.ofF .real (f + 2) [] [] v = ⟨v, []⟩ := by
+  have e : g.ofF .real (f + 2) [] [] v =
+      (Variant.real.samePhi g [v] [v] v (es.map (g.ofF .real (f + 1) [v] [v]))).getD ⟨v, []⟩ := by
     rw [Graph.ofF]; simp only [hv, List.not_mem_nil, ↓reduceIte]
   rw [e]
-  cases hs : Variant.real.samePhi g [v] v (es.map (g.ofF .real (f + 1) [v])) with
+  cases hs : Variant.real.samePhi g [v] [v] v (es.map (g.ofF .real (f + 1) [v] [v])) with
   | none => simp
   | some P =>
     exfalso
     unfold Variant.samePhi at hs
-    cases hsc : Variant.real.scan g [v] v (none, none) (es.map (g.ofF .real (f + 1) [v])) with
+    cases hsc : Variant.real.scan g [v] [v] v (none, none) (es.map (g.ofF .real (f + 1) [v] [v])) with
     | none => simp [hsc] at hs
     | some s' =>
       have each := Variant.scan_each hsc
@@ -294,7 +294,7 @@ theorem mayHold_field_of_two_begins {g : Graph} {w v i b1 b2 t : Nat} {es : List
       · have : g.n ≤ g.n * (g.n + 1) := Nat.le_mul_of_pos_right _ (by omega)
         omega⟩
     rw [Graph.of, hf, Graph.ofF]
-    simp only [hw, ofF_two_begins hv h1 h2 hne hr1 hr2, Path.with, List.nil_append]
+    simp only [hw, Variant.across, ite_self, ofF_two_begins hv h1 h2 hne hr1 hr2, Path.with, List.nil_append]
   have htr : g.node t = .root := by rcases ht with rfl | rfl <;> assumption
   refine mayHold_complete (by simp) (w := t) (.step ⟨es, by rw [hof]; exact hv, ?_⟩ (.refl t)) ?_
   · rcases ht with rfl | rfl <;> assumption
