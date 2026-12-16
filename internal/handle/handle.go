@@ -48,6 +48,8 @@ type Path struct {
 type Paths struct {
 	known  map[ssa.Value]Path
 	stores map[*ssa.Alloc]allocStoreSet
+	// stales holds each load read, with the stale load it is, or nil.
+	stales map[*ssa.UnOp]*stale
 	// module is the path of the module of the package read, or empty
 	// outside module mode.
 	module string
@@ -63,7 +65,7 @@ type Paths struct {
 // which is empty outside module mode. types tells the begins, and the types
 // of transactions.
 func NewPaths(module string, kinds Types) *Paths {
-	return &Paths{known: make(map[ssa.Value]Path), stores: make(map[*ssa.Alloc]allocStoreSet), module: module, types: kinds}
+	return &Paths{known: make(map[ssa.Value]Path), stores: make(map[*ssa.Alloc]allocStoreSet), stales: make(map[*ssa.UnOp]*stale), module: module, types: kinds}
 }
 
 // Types tells the functions that begin a transaction, and the types whose
@@ -81,7 +83,7 @@ func (ps *Paths) Of(v ssa.Value) Path {
 	}
 	w := ps.walk
 	if w == nil {
-		w = &walk{on: make(map[ssa.Value]int), ways: make(map[wayStep]int), phis: make(map[*ssa.Phi]Path), leans: make(map[*ssa.Phi]leaning)}
+		w = &walk{on: make(map[ssa.Value]int), ways: make(map[wayStep]int), phis: make(map[*ssa.Phi]Path), leans: make(map[*ssa.Phi]leaning), backs: make(map[ssa.Value][]*stale)}
 		ps.walk = w
 	}
 	// A walk that read no phi leaves its maps empty. Clearing a map takes
@@ -91,6 +93,7 @@ func (ps *Paths) Of(v ssa.Value) Path {
 		clear(w.ways)
 		clear(w.phis)
 		clear(w.leans)
+		clear(w.backs)
 	}
 	w.way, w.low, w.from, w.holds = w.way[:0], math.MaxInt, 0, anyFrom
 	p := ps.of(v, w)
@@ -124,6 +127,10 @@ type walk struct {
 	// way. Each holds while the way is the one it was read on, and keeps a
 	// chain of branches inside a loop linear.
 	leans map[*ssa.Phi]leaning
+	// backs holds, for each value on the way, the stale loads through which
+	// an edge came back to it. Each reads the value of an earlier pass, so
+	// the value's answer must be fixed for each (see Paths.settle).
+	backs map[ssa.Value][]*stale
 	low   int
 	// from is the depth of the way when the innermost field selection
 	// still being read began. A value deeper than from was put on the way
@@ -259,6 +266,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 	case *ssa.UnOp:
 		// A load gives what its address holds. Any other operator gives a
 		// value of its own.
+		if s, ok := ps.staleOf(v); ok {
+			return ps.staleOn(v, s, w)
+		}
 		if v.Op == token.MUL {
 			return ps.of(v.X, w)
 		}
@@ -299,7 +309,7 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 			return Path{base: v, unknown: true}
 		case len(whole) == 1 && !fields && !w.meet(v):
 			m := w.enter(v)
-			p := ps.of(whole[0].Val, w)
+			p := ps.settle(v, ps.of(whole[0].Val, w), w)
 			w.leave(v, m)
 			return p
 		}
@@ -322,6 +332,7 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 		if !ok {
 			p = Path{base: v}
 		}
+		p = ps.settle(v, p, w)
 		if own, holds := w.leave(v, m); own {
 			w.phis[v] = p
 		} else {

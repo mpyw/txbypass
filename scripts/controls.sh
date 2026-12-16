@@ -673,6 +673,12 @@ control "Go: a path within another compares the number of its fields, not the fi
 control "Go: a repository kept in a field of a struct variable is used, as before #258" internal/scope.go \
     's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
     "${oracle[@]}"
+control "Go: a load of a variable with one store is the value stored, though the store does not dominate it, as before #257" internal/handle/stale.go \
+    's/\tif dominates\(st, at\) \{/\tif true {/' \
+    "${oracle[@]}"
+control "Go: a variable a stale load's value is read from counts as fixed though it is written between the store and the load" internal/handle/stale.go \
+    's/return !slices\.ContainsFunc\(set\.whole, on\)/return true || !slices.ContainsFunc(set.whole, on)/' \
+    "${oracle[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.

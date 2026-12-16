@@ -427,3 +427,70 @@ func FieldOfCarriedNested(c *Link, k int) {
 		return nil
 	})
 }
+
+// q has one store, and the load of q in the loop may see the store of an
+// earlier pass, when m was another link, or nil. q is not m.db on every
+// run, so it is not reported (issue #257).
+func StaleInLoop(c *Link, t bool) {
+	m := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := m.db.Begin()
+		if t {
+			q = m
+		}
+		q.db.Create(&User{})
+		tx.Commit()
+		m = m.next
+	}
+}
+
+// The same with a loaded handle: the begin reads n, which the outer loop
+// writes, so the q stored in an earlier pass may hold another link (#257).
+func StaleInLoopFromVar(c *Link, t bool) {
+	n := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		for t {
+			tx := n.next.db.Begin()
+			if t {
+				q = n.next
+			}
+			q.db.Create(&User{})
+			func() { _ = n }()
+			tx.Commit()
+		}
+		n = n.next
+	}
+}
+
+// Where the store comes first in the pass, the load sees this pass's m.
+func StoreBeforeLoadInLoop(c *Link, t bool) {
+	m := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := m.db.Begin()
+		q = m
+		q.db.Create(&User{}) // want `^q\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+		m = m.next
+	}
+}
+
+// Where the stored value is the same on every pass, an earlier pass's
+// store gives it too, and nil panics.
+func StaleInLoopFixed(c *Link, t bool) {
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := c.db.Begin()
+		if t {
+			q = c
+		}
+		q.db.Create(&User{}) // want `^q\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}

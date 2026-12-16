@@ -67,9 +67,6 @@ var oracleCeilings = map[string]struct {
 	why   string
 	count int
 }{
-	// A load of q, a variable with one store in a loop, is read as that
-	// store's value, though it may hold an earlier iteration's.
-	"false q": {"#257", 37},
 	// q is stored a φ-node that may read q back, so a value that loads it
 	// is a root of its own.
 	"missed q": {"#237", 1},
