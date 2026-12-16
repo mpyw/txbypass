@@ -426,6 +426,105 @@ func NamedErrLoop(db *sql.DB, n int) (err error) {
 	return tx.Commit()
 }
 
+// A check of err in a loop sees the begin's error on the first iteration.
+// Another error stored after it reaches the check around the loop only on
+// paths where the begin failed already, so no path reaches the use with the
+// transaction open (#261).
+func LoopFailedOnly(db *sql.DB, more func() bool, next func() error) {
+	tx, err := db.Begin()
+	for more() {
+		if err != nil {
+			db.Exec("only where the begin failed")
+			err = next()
+		}
+	}
+	_ = tx.Commit()
+}
+
+// The same, with the error a named result that a deferred literal reads.
+func LoopFailedOnlyNamed(db *sql.DB, more func() bool, next func() error) (err error) {
+	tx, err := db.Begin()
+	defer func() { _ = err }()
+	for more() {
+		if err != nil {
+			db.Exec("only where the begin failed")
+			err = next()
+		}
+	}
+	return tx.Commit()
+}
+
+// Once the begin's error is seen nil, a later check in the loop sees only
+// the other error, and the transaction is open where it is set.
+func LoopOtherAfterCheck(db *sql.DB, more func() bool, next func() error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return
+	}
+	for more() {
+		if err != nil {
+			db.Exec("inside") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		}
+		err = next()
+	}
+	_ = tx.Commit()
+}
+
+// The same, with the error a named result that a deferred literal reads.
+func LoopOtherAfterCheckNamed(db *sql.DB, more func() bool, next func() error) (err error) {
+	tx, err := db.Begin()
+	defer func() { _ = err }()
+	if err != nil {
+		return err
+	}
+	for more() {
+		if err != nil {
+			db.Exec("inside") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		}
+		err = next()
+	}
+	return tx.Commit()
+}
+
+// A check that sees the begin fail on one path leaves the paths where it
+// sees another error. Here the transaction is open on all of them.
+func FailedOnOnePath(db *sql.DB, strict bool, check func() error) {
+	tx, err := db.Begin()
+	if strict {
+		err = check()
+	}
+	if err != nil {
+		db.Exec("where check failed") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	}
+	_ = tx.Commit()
+}
+
+// A path where the begin failed takes no part, so a failure that is only
+// logged leaves the code after it inside.
+func FailureLogged(db *sql.DB) {
+	tx, err := db.Begin()
+	if err != nil {
+		log.Println(err)
+	}
+	db.Exec("after") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	_ = tx.Commit()
+}
+
+// A path that committed and then sees the begin's error set takes no part,
+// so the path left is open.
+func CommittedThenFailed(db *sql.DB, done bool, check func() error) {
+	tx, err := db.Begin()
+	if done {
+		_ = tx.Commit()
+	} else {
+		err = check()
+	}
+	if err != nil {
+		db.Exec("where check failed") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	}
+	_ = tx.Rollback()
+}
+
 // A variable in memory stored on one path only, compared with nil while the
 // transaction is open, is not the begin's error.
 func StoredOnOnePath(db *sql.DB, retry bool) (err error) {

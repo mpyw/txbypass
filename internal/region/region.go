@@ -18,6 +18,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
@@ -27,31 +28,115 @@ import (
 	"github.com/mpyw/txbypass/internal/txcloser"
 )
 
-// state is what is known of the transaction at a point.
-type state int
+// status is whether the transaction is open at a point.
+type status int
 
 const (
-	// dead is a point no path that returns reaches. It joins any other
+	// dead is a point no path that takes part reaches. It joins any other
 	// state as that state.
-	dead state = iota
+	dead status = iota
+	// open is a point where the transaction is open on every path.
 	open
+	// closed is a point where it is not open on some path.
 	closed
 )
 
+// state is what is known of the transaction at a point, on the paths that
+// take part. A path where a check sees the begin's error set takes no part:
+// the begin failed there, or the error was seen nil before, so no run takes
+// it. all holds the values that hold the begin's error on every such path,
+// and closedAll, where the status is closed, those that hold it on every
+// such path where the transaction is closed. The begin stands for its own
+// error, and a variable in memory for what it holds. A state never changes
+// a set in place: states share them.
+type state struct {
+	status         status
+	all, closedAll map[ssa.Value]bool
+}
+
 // join is the state where two paths meet.
 func join(a, b state) state {
-	if a == dead {
+	switch {
+	case a.status == dead:
 		return b
+	case b.status == dead:
+		return a
+	case a.status == open && b.status == open:
+		return state{status: open, all: meet(a.all, b.all)}
+	case a.status == open:
+		return state{closed, meet(a.all, b.all), b.closedAll}
+	case b.status == open:
+		return state{closed, meet(a.all, b.all), a.closedAll}
 	}
-	if b == dead || a == b {
+	return state{closed, meet(a.all, b.all), meet(a.closedAll, b.closedAll)}
+}
+
+// meet is the values in both a and b.
+func meet(a, b map[ssa.Value]bool) map[ssa.Value]bool {
+	if maps.Equal(a, b) {
 		return a
 	}
-	return closed
+	m := make(map[ssa.Value]bool)
+	for v := range a {
+		if b[v] {
+			m[v] = true
+		}
+	}
+	return m
+}
+
+func (s state) equal(t state) bool {
+	return s.status == t.status && maps.Equal(s.all, t.all) && maps.Equal(s.closedAll, t.closedAll)
+}
+
+// with is s where v holds the begin's error on the paths that x does.
+func (s state) with(v, x ssa.Value) state {
+	return s.from(s, v, x)
+}
+
+// from is s where v holds the begin's error on the paths that x does in
+// src, a state of the same paths.
+func (s state) from(src state, v, x ssa.Value) state {
+	s.all = set(s.all, v, src.all[x])
+	if s.status == closed {
+		s.closedAll = set(s.closedAll, v, src.closedAll[x])
+	}
+	return s
+}
+
+// set is m with v in it or not.
+func set(m map[ssa.Value]bool, v ssa.Value, in bool) map[ssa.Value]bool {
+	if m[v] == in {
+		return m
+	}
+	m = maps.Clone(m)
+	if m == nil {
+		m = make(map[ssa.Value]bool)
+	}
+	if in {
+		m[v] = true
+	} else {
+		delete(m, v)
+	}
+	return m
+}
+
+// failed is s after a check that sees v set: the paths where v holds the
+// begin's error take no part.
+func (s state) failed(v ssa.Value) state {
+	switch {
+	case s.all[v]:
+		return state{status: dead}
+	case s.status == closed && s.closedAll[v]:
+		// The paths left are open.
+		return state{status: open, all: s.all}
+	}
+	return s
 }
 
 // Region is where one begun transaction is open.
 type Region struct {
-	begin ssa.Instruction
+	begin *ssa.Call
 	// tx is the begin's value, and txAddr the variable in memory that holds
 	// it, or nil.
 	tx     ssa.Value
@@ -64,9 +149,9 @@ type Region struct {
 	// ends remembers what closer said of each instruction. The fixpoint
 	// steps through a block once for each time its entry changes.
 	ends map[ssa.Instruction]bool
-	// at holds the state before each instruction, once the fixpoint is
+	// at holds the status before each instruction, once the fixpoint is
 	// done. A rule asks about every use in the region.
-	at map[ssa.Instruction]state
+	at map[ssa.Instruction]status
 	// bodies holds the bodies of ranges over functions already read.
 	bodies map[*ssa.Function]bool
 }
@@ -79,7 +164,7 @@ type Region struct {
 func build(begin *ssa.Call, tx, err ssa.Value, txAddr *ssa.Alloc, c *txcloser.Closer, paths *handle.Paths) *Region {
 	r := &Region{
 		begin: begin, tx: tx, txAddr: txAddr, txs: []handle.Path{paths.Of(tx)}, err: err, closer: c,
-		entry: make(map[*ssa.BasicBlock]state), ends: make(map[ssa.Instruction]bool), at: make(map[ssa.Instruction]state),
+		entry: make(map[*ssa.BasicBlock]state), ends: make(map[ssa.Instruction]bool), at: make(map[ssa.Instruction]status),
 		bodies: make(map[*ssa.Function]bool),
 	}
 	if txAddr != nil {
@@ -136,21 +221,21 @@ func (r *Region) GivesErr(v ssa.Value) bool {
 	})
 }
 
-// solve computes the state before each instruction of fn, whose entry is in
-// state start.
-func (r *Region) solve(fn *ssa.Function, start state) {
+// solve computes the status before each instruction of fn, whose entry has
+// status start, where no value holds the begin's error.
+func (r *Region) solve(fn *ssa.Function, start status) {
 	for _, b := range fn.Blocks[1:] {
-		r.entry[b] = dead
+		r.entry[b] = state{status: dead}
 	}
-	r.entry[fn.Blocks[0]] = start
+	r.entry[fn.Blocks[0]] = state{status: start, all: map[ssa.Value]bool{}, closedAll: map[ssa.Value]bool{}}
 	for changed := true; changed; {
 		changed = false
 		for _, b := range fn.Blocks[1:] {
-			in := dead
+			in := state{status: dead}
 			for _, p := range b.Preds {
 				in = join(in, r.edge(p, b))
 			}
-			if in != r.entry[b] {
+			if !in.equal(r.entry[b]) {
 				r.entry[b] = in
 				changed = true
 			}
@@ -159,7 +244,7 @@ func (r *Region) solve(fn *ssa.Function, start state) {
 	for _, b := range fn.Blocks {
 		s := r.entry[b]
 		for _, instr := range b.Instrs {
-			r.at[instr] = s
+			r.at[instr] = s.status
 			s = r.step(instr, s)
 		}
 	}
@@ -197,29 +282,66 @@ func (r *Region) endsIteration(body *ssa.Function) bool {
 	return false
 }
 
-// edge is the state on the edge from p to b.
+// edge is the state on the edge from p to b. On the edge of a check where
+// the value is set, the paths where it holds the begin's error take no
+// part. Then each φ-node of b takes the value of the edge.
 func (r *Region) edge(p, b *ssa.BasicBlock) state {
 	s := r.entry[p]
 	for _, instr := range p.Instrs {
 		s = r.step(instr, s)
 	}
-	if s == open && r.failed(p, b) {
-		return closed
+	if s.status == dead {
+		return s
+	}
+	if v, set := r.check(p, b); set {
+		s = s.failed(r.key(v))
+	}
+	// The φ-nodes read the edge all at once, so each reads s.
+	i := slices.Index(b.Preds, p)
+	t := s
+	for _, instr := range b.Instrs {
+		phi, ok := instr.(*ssa.Phi)
+		if !ok {
+			break
+		}
+		t = t.from(s, phi, r.key(phi.Edges[i]))
+	}
+	return t
+}
+
+// step is the state after instr. A store makes the variable hold the
+// begin's error where the value stored does, and a load holds it where its
+// variable does.
+func (r *Region) step(instr ssa.Instruction, s state) state {
+	switch {
+	case s.status == dead:
+		return s
+	case instr == r.begin:
+		return state{status: open, all: map[ssa.Value]bool{r.begin: true}}
+	case r.endsAt(instr):
+		return state{closed, s.all, s.all}
+	}
+	if v, ok := r.requiresFailure(instr); ok {
+		return s.failed(r.key(v))
+	}
+	switch instr := instr.(type) {
+	case *ssa.Store:
+		return s.with(r.key(instr.Addr), r.key(instr.Val))
+	case *ssa.UnOp:
+		if instr.Op == token.MUL {
+			return s.with(r.key(instr), r.key(instr.X))
+		}
 	}
 	return s
 }
 
-// step is the state after instr.
-func (r *Region) step(instr ssa.Instruction, s state) state {
-	switch {
-	case instr == r.begin:
-		return open
-	case s == open && r.endsAt(instr):
-		return closed
-	case s == open && r.requiresFailure(instr):
-		return closed
+// key is the value that stands for v in a state: the begin, for the
+// begin's own error, or v.
+func (r *Region) key(v ssa.Value) ssa.Value {
+	if r.isBeginErr(v) {
+		return r.begin
 	}
-	return s
+	return v
 }
 
 // requireFailures are the functions of testify's require, and the methods of
@@ -231,21 +353,25 @@ var requireFailures = map[string]bool{
 	"ErrorContains": true, "ErrorContainsf": true,
 }
 
-// requiresFailure reports whether instr is a call of testify's require that
-// asserts the begin failed, as require.Error(t, err). The test goes on only
-// when no transaction began. The error is argument 1 of the function, after
-// t, and of the method, after the receiver.
-func (r *Region) requiresFailure(instr ssa.Instruction) bool {
+// requiresFailure reads instr as a call of testify's require that asserts
+// an error is set, as require.Error(t, err), and gives the error. The test
+// goes on only when it is set, so where it is the begin's error, the begin
+// failed. The error is argument 1 of the function, after t, and of the
+// method, after the receiver.
+func (r *Region) requiresFailure(instr ssa.Instruction) (ssa.Value, bool) {
 	call, ok := instr.(*ssa.Call)
 	if !ok {
-		return false
+		return nil, false
 	}
 	fn := call.Common().StaticCallee()
 	if fn == nil || fn.Pkg == nil || fn.Pkg.Pkg.Path() != "github.com/stretchr/testify/require" || !requireFailures[fn.Name()] {
-		return false
+		return nil, false
 	}
 	args := call.Common().Args
-	return len(args) > 1 && r.holdsErr(args[1])
+	if len(args) < 2 {
+		return nil, false
+	}
+	return args[1], true
 }
 
 // endsAt reports whether instr may end the transaction, as closer says.
@@ -258,35 +384,26 @@ func (r *Region) endsAt(instr ssa.Instruction) bool {
 	return ends
 }
 
-// failed reports whether the edge from p to b is taken when the begin's
-// error is set, so the transaction did not begin there. That is the true
-// edge of "err != nil", or the false edge of "err == nil".
-func (r *Region) failed(p, b *ssa.BasicBlock) bool {
+// check reads the comparison with nil that p ends in, if any: the value
+// compared, and whether the edge to b is taken when it is set. That is the
+// true edge of "v != nil", and the false edge of "v == nil".
+func (r *Region) check(p, b *ssa.BasicBlock) (v ssa.Value, set bool) {
 	cond, ok := p.Instrs[len(p.Instrs)-1].(*ssa.If)
 	if !ok {
-		return false
+		return nil, false
 	}
 	cmp, ok := cond.Cond.(*ssa.BinOp)
-	if !ok || !r.isErr(cmp.X, cmp.Y) && !r.isErr(cmp.Y, cmp.X) {
-		return false
+	if !ok {
+		return nil, false
 	}
-	return cmp.Op == token.NEQ && b == p.Succs[0] || cmp.Op == token.EQL && b == p.Succs[1]
-}
-
-// isErr reports whether v is the begin's error, compared with nil. A
-// variable in memory that holds the error, as a named result a deferred
-// literal reads, is it when every path to the load last stored the begin's
-// error there. A begin with no error result, as gorm's Begin, reports
-// failure in the transaction's Error field: tx.Error is its error.
-func (r *Region) isErr(v, other ssa.Value) bool {
-	c, ok := other.(*ssa.Const)
-	return ok && c.IsNil() && r.holdsErr(v)
-}
-
-// holdsErr reports whether v is the begin's error, or a load of a variable
-// in memory that last stored it on every path.
-func (r *Region) holdsErr(v ssa.Value) bool {
-	return Stored(v, r.isBeginErr)
+	v = cmp.X
+	if !program.IsNil(cmp.Y) {
+		if !program.IsNil(cmp.X) {
+			return nil, false
+		}
+		v = cmp.Y
+	}
+	return v, cmp.Op == token.NEQ && b == p.Succs[0] || cmp.Op == token.EQL && b == p.Succs[1]
 }
 
 // Stored reports whether v is a value that is accepts, or a load of a
@@ -334,10 +451,11 @@ func (r *Region) isErrorField(v ssa.Value) bool {
 	if !ok {
 		return false
 	}
-	field := f.X.Type().Underlying().(*types.Pointer).Elem().Underlying().(*types.Struct).Field(f.Field)
 	load, loaded := f.X.(*ssa.UnOp)
-	direct := f.X == r.tx || loaded && load.Op == token.MUL && r.txAddr != nil && load.X == r.txAddr
-	return field.Name() == "Error" && direct
+	if f.X != r.tx && (!loaded || load.Op != token.MUL || r.txAddr == nil || load.X != r.txAddr) {
+		return false
+	}
+	return f.X.Type().Underlying().(*types.Pointer).Elem().Underlying().(*types.Struct).Field(f.Field).Name() == "Error"
 }
 
 // Inside reports whether the transaction is open at instr, on every path.
