@@ -394,6 +394,12 @@ control "a way is known by the value on top of it alone, so a leaning answer is 
 control "the id of the way is found by a scan of the way, so Of is quadratic in the branches of a loop, as #241 made it" internal/handle/handle.go \
     's/return w\.way\[len\(w\.way\)-1\]/return w.way[slices.Index(w.way, w.way[len(w.way)-1])]/' \
     go test -count=1 -run '^TestOfLinearInBranches$' ./internal/handle
+control "Go: a cached back edge does not lower low (#269)" internal/handle/handle.go \
+    's/\tw\.meet\(p\.base\)//' \
+    go test -tags leanmodel -count=1 -run '^TestCachedBackEdge$' ./internal/handle
+control "a cached back edge does not lower low (#269)" proof/Txbypass/Handle/Walk.lean \
+    's/mv ≠ \.cachedNoLow ∧ p\.base ∈ W/False/' \
+    ./proof/verify.sh
 control "a value met on the way does not lower low" internal/handle/handle.go \
     's/\tif ok \{\n\t\tw\.low = min\(w\.low, d\)\n\t\}/\t_ = d/' \
     "${walkdiff[@]}"

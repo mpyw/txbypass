@@ -186,6 +186,7 @@ import Txbypass
 #print axioms Txbypass.Closer.St.peek_spec
 #print axioms Txbypass.Closer.twoBegins_exact
 #print axioms Txbypass.Handle.bound_push
+#print axioms Txbypass.Handle.cachedBack_wrong
 #print axioms Txbypass.Handle.dag_exact
 #print axioms Txbypass.Handle.depthOnly_off_rule
 #print axioms Txbypass.Handle.field_loop_unsound
