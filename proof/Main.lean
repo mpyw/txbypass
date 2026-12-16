@@ -207,6 +207,47 @@ def answer (j : Json) : Except String Json := do
   return Json.mkObj [("exact", toJson g.exact), ("answers", Json.arr rs.toArray)]
 
 end MayHold
+namespace Bound
+
+open Txbypass.Bound
+
+def natsOf (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM (·.getNat?)
+
+def instrOf (j : Json) : Except String Instr := do
+  let a ← j.getArr?
+  let nat (i : Nat) : Except String Nat := (a.getD i Json.null).getNat?
+  match ← (a.getD 0 Json.null).getStr? with
+  | "debug" => return .debug (← nat 1)
+  | "call" => return .call (← nat 1) (← natsOf (a.getD 2 Json.null))
+  | "field" => return .field (← nat 1) (← nat 2) (← nat 3)
+  | "store" => return .store (← nat 1) (← nat 2)
+  | "load" => return .load (← nat 1) (← nat 2)
+  | "alloc" => return .alloc (← nat 1)
+  | "close" => return .close (← (← (a.getD 1 Json.null).getArr?).toList.mapM fun p => do
+      let q ← natsOf p
+      match q with
+      | [b, fv] => pure (b, fv)
+      | _ => throw "a binding is not [address, free variable]")
+  | "other" => return .other (← nat 1) (← natsOf (a.getD 2 Json.null))
+  | other => throw s!"unknown instruction {other}"
+
+/-- `bound`: for `{"instrs": [...], "txs": [...], "globals": [...], "v": n}`,
+with each instruction one of `["debug", x]`, `["call", fn, [arg, ...]]`,
+`["field", x, f, i]`, `["store", a, x]`, `["load", a, x]`, `["alloc", a]`,
+`["close", [[a, fv], ...]]` and `["other", d, [op, ...]]`, whether the graph
+passes `Graph.wf` and `Graph.plain` for `v`, and the walk's `bound`, `only`
+and the variables it read. -/
+def answer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "instrs").mapM instrOf,
+    ← j.getObjValAs? (List Nat) "txs", ← j.getObjValAs? (List Nat) "globals"⟩
+  let v ← j.getObjValAs? Nat "v"
+  match g.walk .real v with
+  | none => throw "the walk ran out of fuel"
+  | some (b, o, seen) =>
+    return Json.mkObj [("wf", toJson (g.wf v)), ("plain", toJson (g.plain v)),
+      ("bound", toJson b), ("only", toJson o), ("seen", toJson seen)]
+
+end Bound
 
 def answer (line : String) : Json :=
   let r : Except String Json := do
@@ -218,6 +259,7 @@ def answer (line : String) : Json :=
     | "stored" => Memory.answer j
     | "closer" => Closer.answer j
     | "mayhold" => MayHold.answer j
+    | "bound" => Bound.answer j
     | other => throw s!"unknown function {other}"
   match r with
   | .ok v => v

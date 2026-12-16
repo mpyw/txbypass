@@ -64,7 +64,19 @@ The slice in `proof/Txbypass/Closer/` is `txcloser`: `rootEnds`, `solve` and `ma
 | `Hold.lean`, `MayHold.lean`, `MayHoldExact.lean` | The port of `mayHold` over the value graph of `Handle/`. `mayHold_sound` (a yes is a run), `mayHold_complete` (`seen` loses nothing), `mayHold_two_begins` (#112) |
 | `MayHoldCounter.lean` | The rule before #112, and a field of a φ-node of two begins, which `mayHold` misses (#252) |
 
-Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); bound values (step 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+The slice in `proof/Txbypass/Bound/` is `scopeOnlyBound` and `scopeVarBound`: values built on the handle.
+
+| File | Holds |
+| --- | --- |
+| `Model.lean` | Instructions with their operands and the value each defines, flat: the walk reads no blocks. `Graph.refs` is `Referrers()`, none for a package-level variable. `Graph.wf`: one definition per value, one binding per free variable |
+| `Walk.lean` | The port of `scopeOnlyBound` and `scopeVarBound`, with `seen` passed along. `Variant` holds the rules without a guard. `Graph.plain`: each variable the walk read is a variable of the function or the free variable of one it read, and is never stored |
+| `Run.lean` | What a run is, apart from the walk: any sequence of the instructions, with places, pointers and the value `obj`. `Graph.Uses` |
+| `Ends.lean` | `Graph.bound_ends`: `Graph.fuel` is enough on every graph |
+| `Closed.lean` | A yes leaves the variables it read closed: each referrer passes (`Graph.walk_closed`) |
+| `Facts.lean`, `Sound.lean`, `Holds.lean` | `Graph.Inv`, kept by every step, and `Graph.bound_sound`: a bound value has no use on any run |
+| `Counter.lean` | A graph for each guard: `seen` (#208), every use (#209), a field only written, a variable met again; and one for each shape `Graph.plain` leaves out (#250, #251) |
+
+Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
 ## Prove both directions
 
@@ -77,6 +89,7 @@ A theorem is only as good as its hypotheses. `Graph.wf` and `Graph.exact` have c
 * `Graph.fieldFree`: no field is selected inside a loop. Without it `of` is wrong (`field_loop_unsound`, #236).
 * `Graph.varFree`: no variable is stored a value that reads it back. Without it `of` is silent (`var_loop_incomplete`, #237).
 * `Graph.live`: every value has a run. A φ-node whose edges only come back around itself has none.
+* `Graph.plain` (bound values): each variable the walk read has no other name. Without it the walk misses a use (`field_alias`, `pointer_alias`, `captured_alias`, #251; `global_alias`, #250).
 
 Each clause has a graph in `Counter.lean`. When the proof finds a graph where the Go code disagrees with a true statement, that is a bug of the Go code. File an issue with a reproducer, and say so in the doc comment. Do not weaken the statement until it passes.
 
@@ -102,7 +115,7 @@ If a PR changes `internal/handle/handle.go`, change the port (`Rule.lean`) in th
 
 ## What Lean can't reach
 
-Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestStoredAgreesWithLean` and `TestBodyAgreesWithLean` (`internal/region/`) hold `Stored` on every load, and `InsideBody`, `endsIteration` and `YieldGoesOn` on every body, to their ports. The body test reads each way out from marks in the source, not from the jump variable. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. On the graphs that pass `Graph.exact`, it also holds `Of` to the rule. The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
+Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestStoredAgreesWithLean` and `TestBodyAgreesWithLean` (`internal/region/`) hold `Stored` on every load, and `InsideBody`, `endsIteration` and `YieldGoesOn` on every body, to their ports. The body test reads each way out from marks in the source, not from the jump variable. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. `TestBoundAgreesWithLean` (`internal/bound_lean_test.go`) holds `scopeOnlyBound` to the port of `Bound/Walk.lean` on every value built on the handle in generated functions. On the graphs that pass `Graph.exact`, it also holds `Of` to the rule. The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
 
 ## Running it
 
