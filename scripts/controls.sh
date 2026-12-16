@@ -606,6 +606,23 @@ control "Go: a deferred call ends the transaction where it is written" internal/
 control "Go: the region reads the begin's error only as the value itself, not through a variable in memory" internal/region/region.go \
     's/return Stored\(v, r\.isBeginErr\)/return r.isBeginErr(v)/' \
     "${analyzerdiff[@]}"
+
+# The oracle. TestAnalyzerAgreesWithRuns runs generated functions on stub
+# handles, and holds every answer of the analyzer to the runs. Each bug is in
+# code that no differential test reaches: the Lean walk takes no variable in
+# memory and no method that returns its receiver, and the generated
+# functions of TestAnalyzerAgreesWithLean select no field. So only the runs
+# see it.
+oracle=(go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithRuns$' .)
+control "Go: a variable in memory written more than once is read as its first store" internal/handle/handle.go \
+    's/case len\(whole\) == 1 && !fields && !w\.meet\(v\):/case len(whole) >= 1 \&\& !fields \&\& !w.meet(v):/' \
+    "${oracle[@]}"
+control "Go: a method that returns its receiver is a root of its own" internal/handle/handle.go \
+    's/if recv, ok := ps\.returnedReceiver\(v\); ok \{/if recv, ok := ps.returnedReceiver(v); ok \&\& false {/' \
+    "${oracle[@]}"
+control "Go: a path within another compares the number of its fields, not the fields" internal/handle/handle.go \
+    's/len\(p\.fields\) >= len\(q\.fields\) && slices\.Equal\(p\.fields\[:len\(q\.fields\)\], q\.fields\)/len(p.fields) >= len(q.fields)/' \
+    "${oracle[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.
