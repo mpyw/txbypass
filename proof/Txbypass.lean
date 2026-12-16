@@ -14,6 +14,13 @@ import Txbypass.Handle.Counter
 import Txbypass.Handle.Walk
 import Txbypass.Handle.WalkCounter
 import Txbypass.Handle.WalkRule
+import Txbypass.Handle.Route
+import Txbypass.Handle.Point
+import Txbypass.Handle.LiftPoint
+import Txbypass.Handle.JoinPoint
+import Txbypass.Handle.Cache
+import Txbypass.Handle.WalkPoint
+import Txbypass.Handle.WalkExact
 import Txbypass.Region.Model
 import Txbypass.Region.Solve
 import Txbypass.Region.Path

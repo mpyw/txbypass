@@ -425,6 +425,12 @@ control "a φ-node whose every edge comes back is the innermost φ-node it comes
 # The port of the walk, in proof/Txbypass/Handle/Walk.lean. A slip there
 # makes the port differ from the Go code, or makes a graph of
 # WalkCounter.lean or Graph.walk_none false of it.
+control "the own-only walk also keeps a leaning answer" proof/Txbypass/Handle/Walk.lean \
+    's/own ∨ mv = \.keepLeaning/own ∨ mv = .keepLeaning ∨ mv = .ownOnly/' \
+    ./proof/verify.sh
+control "the walk forgets the depth on reuse of a leaning answer" proof/Txbypass/Handle/Walk.lean \
+    's/low := some \(lowMin m\.low l\.depth\)/low := m.low/' \
+    ./proof/verify.sh
 control "the port reuses a leaning answer once a value deeper on its way has left it" proof/Txbypass/Handle/Walk.lean \
     's/else if l\.way = W ∧ l\.holds\.has/else if l.way.drop (l.way.length - W.length) = W ∧ l.holds.has/' \
     ./proof/verify.sh
