@@ -584,6 +584,28 @@ control "a load through a field of the value is no use" proof/Txbypass/Bound/Run
     's/\| \.load a _ => m\.reg a = \.obj ∨ ∃ l, m\.reg a = \.ptr l ∧ l\.inObj = true/| .load a _ => m.reg a = .obj/' \
     ./proof/verify.sh
 
+
+# The whole analyzer. TestAnalyzerAgreesWithLean runs it on generated
+# packages, and holds every use of a handle to the per-component models,
+# composed in the test. Each bug is a plausible slip in the code that joins
+# the components, which no per-component test reads: each component still
+# answers right on its own.
+analyzerdiff=(go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .)
+control "Go: a use in a range-over-func body is read with Inside, not InsideBody" internal/scope.go \
+    's/!s\.region\.InsideBody\(f, anchor\)/!s.region.Inside(anchor)/' \
+    "${analyzerdiff[@]}"
+control "Go: a use in a range-over-func body is not read where the body is made" internal/scope.go \
+    's/\t\tanchor, _ = program\.Creation\(f\)\n//' \
+    "${analyzerdiff[@]}"
+control "Go: an end in a range-over-func body ends the transaction after the loop, even when a return follows it" internal/txcloser/closer.go \
+    's/if c\.yieldStepEnds\(instr, txs\) && program\.YieldGoesOn\(mc, b\)/if c.yieldStepEnds(instr, txs)/' \
+    "${analyzerdiff[@]}"
+control "Go: a deferred call ends the transaction where it is written" internal/txcloser/closer.go \
+    's/if _, ok := instr\.\(\*ssa\.Defer\); ok \{/if _, ok := instr.(*ssa.Defer); ok \&\& false {/' \
+    "${analyzerdiff[@]}"
+control "Go: the region reads the begin's error only as the value itself, not through a variable in memory" internal/region/region.go \
+    's/return Stored\(v, r\.isBeginErr\)/return r.isBeginErr(v)/' \
+    "${analyzerdiff[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.
