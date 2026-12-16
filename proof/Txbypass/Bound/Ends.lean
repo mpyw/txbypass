@@ -25,7 +25,8 @@ def Graph.valStep (g : Graph) (var : Variant) (f x : Nat) :
     | .call _ args => if g.givenTx x args then some (true, true, seen) else var.fail b seen
     | .field _ f' _ =>
       if var = .fieldAny || g.storesOnly f' then some (b, true, seen) else var.fail b seen
-    | .store a y => if y = x then join b (g.varBound var f seen a) else var.fail b seen
+    | .store a y =>
+      if y = x ∧ (var = .storeAny ∨ g.isVar a) then join b (g.varBound var f seen a) else var.fail b seen
     | _ => var.fail b seen
   | acc => acc
 
@@ -135,7 +136,8 @@ theorem Graph.ends (g : Graph) (var : Variant) (hv : var ≠ .noSeen) : ∀ f : 
           · exact ⟨_, _, _, rfl, fun _ h => h⟩
           · exact fail_some var b s
         | store a y =>
-          show ∃ b' o' s', (if y = x then join b (g.varBound var f s a) else var.fail b s) = _ ∧ _
+          show ∃ b' o' s', (if y = x ∧ (var = .storeAny ∨ g.isVar a) then join b (g.varBound var f s a)
+            else var.fail b s) = _ ∧ _
           split
           · obtain ⟨b₁, o₁, s₁, h₁, hs₁⟩ := ihV s a (by omega)
             exact join_some ⟨_, h₁, hs₁⟩

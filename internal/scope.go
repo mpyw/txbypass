@@ -509,8 +509,14 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool
 				return !ok || st.Addr != ref
 			})
 		case *ssa.Store:
-			if ref.Val == v {
-				b, o = c.scopeVarBound(s, ref.Addr, seen)
+			// Only a variable of the function, or of a literal, is read
+			// through its referrers. A package-level variable has none, and
+			// can be read anywhere (#250).
+			switch ref.Addr.(type) {
+			case *ssa.Alloc, *ssa.FreeVar:
+				if ref.Val == v {
+					b, o = c.scopeVarBound(s, ref.Addr, seen)
+				}
 			}
 		}
 		if !o {

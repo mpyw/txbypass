@@ -18,10 +18,12 @@ is the one asked about.
   which no run uses but through the transaction.
 * `literal_bound` (#202): a literal built on the handle, kept in a variable
   and given the transaction, is bound, and no run uses it.
-* `field_alias`, `pointer_alias`, `captured_alias` (#251) and
-  `global_alias` (#250): the rule at `main` binds the value, a run uses it,
-  and only `Graph.plain` fails. Go answers as the port does, but crashes on
-  the package-level variable.
+* `field_alias` (#251) and `global_alias` (#250): following a store to a
+  field or a package-level variable, as #210 did (`Variant.storeAny`), binds
+  the value, and a run uses it. The rule at `main` follows a store only into
+  a variable (`Graph.isVar`), and does not bind it.
+* `pointer_alias` and `captured_alias` (#251): the rule at `main` binds the
+  value, a run uses it, and only `Graph.plain` fails.
 -/
 
 namespace Txbypass.Bound
@@ -50,11 +52,13 @@ theorem noSeen_loop : ∀ f s, c208.onlyBound .noSeen f s 3 = none ∧ c208.only
     have r4 : c208.refs 4 = [.store 1 4] := rfl
     have r1 : c208.refs 1 = [.store 1 0, .load 1 3, .store 1 4, .load 1 9, .close [(1, 5), (2, 6)]] := rfl
     have r2 : c208.refs 2 = [.store 2 3, .load 2 4, .close [(1, 5), (2, 6)]] := rfl
+    have v1 : c208.isVar 1 = true := by decide
+    have v2 : c208.isVar 2 = true := by decide
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [c208.onlyBound_succ, r3]
-      simp [Graph.valStep, ih.2.2.2, join]
+      simp [Graph.valStep, ih.2.2.2, join, v2]
     · rw [c208.onlyBound_succ, r4]
-      simp [Graph.valStep, ih.2.2.1, join]
+      simp [Graph.valStep, ih.2.2.1, join, v1]
     · rw [c208.varBound_succ, r1]
       simp [Graph.varStep, ih.1, join]
     · rw [c208.varBound_succ, r2]
@@ -66,8 +70,9 @@ theorem noSeen_never_ends (f : Nat) : c208.onlyBound .noSeen f [] 0 = none := by
   | zero => rfl
   | succ f =>
     have r0 : c208.refs 0 = [.store 1 0] := rfl
+    have v1 : c208.isVar 1 = true := by decide
     rw [c208.onlyBound_succ, r0]
-    simp [Graph.valStep, (noSeen_loop f []).2.2.1, join]
+    simp [Graph.valStep, (noSeen_loop f []).2.2.1, join, v1]
 
 /-- #209: `m := &Manager{DB: db}; m.Exists(name); m.CreateWithTx(tx, name)`.
 `4` is the transaction. -/
@@ -105,9 +110,10 @@ def cAliasField : Graph :=
   ⟨[.alloc 1, .field 1 2 0, .store 2 0, .field 1 3 0, .load 3 4, .call 10 [4, 5], .call 11 [0, 6, 5]], [6], []⟩
 
 theorem field_alias :
-    cAliasField.wf 0 = true ∧ cAliasField.valueBound .real 0 = some true ∧ cAliasField.plain 0 = false ∧
-    cAliasField.Uses (cAliasField.exec 0 [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]) (.call 10 [4, 5]) :=
-  ⟨by decide, by decide, by decide, cAliasField.uses_call (y := 4) rfl (by decide) (by decide)⟩
+    cAliasField.wf 0 = true ∧ cAliasField.valueBound .storeAny 0 = some true ∧
+    cAliasField.Uses (cAliasField.exec 0 [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]) (.call 10 [4, 5]) ∧
+    cAliasField.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cAliasField.uses_call (y := 4) rfl (by decide) (by decide), by decide⟩
 
 /-- #251: `p := &m`, with `p` in memory, then `(*p).Exists(name)`. -/
 def cAliasPointer : Graph :=
@@ -136,8 +142,9 @@ theorem captured_alias :
 def cAliasGlobal : Graph := ⟨[.store 1 0, .load 1 2, .call 10 [2, 5], .call 11 [0, 6, 5]], [6], [1]⟩
 
 theorem global_alias :
-    cAliasGlobal.wf 0 = true ∧ cAliasGlobal.valueBound .real 0 = some true ∧ cAliasGlobal.plain 0 = false ∧
-    cAliasGlobal.Uses (cAliasGlobal.exec 0 [(0, 0), (1, 0)]) (.call 10 [2, 5]) :=
-  ⟨by decide, by decide, by decide, cAliasGlobal.uses_call (y := 2) rfl (by decide) (by decide)⟩
+    cAliasGlobal.wf 0 = true ∧ cAliasGlobal.valueBound .storeAny 0 = some true ∧
+    cAliasGlobal.Uses (cAliasGlobal.exec 0 [(0, 0), (1, 0)]) (.call 10 [2, 5]) ∧
+    cAliasGlobal.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cAliasGlobal.uses_call (y := 2) rfl (by decide) (by decide), by decide⟩
 
 end Txbypass.Bound

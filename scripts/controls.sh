@@ -551,6 +551,9 @@ control "Go: any field address of the value builds it, read or not" internal/sco
 control "Go: a store of the value is not followed into its variable" internal/scope.go \
     's/b, o = c\.scopeVarBound\(s, ref\.Addr, seen\)/b, o = false, ref.Addr != nil/' \
     "${bounddiff[@]}"
+control "Go: a store of the value is followed whatever its address is, as #210 had it (#250)" internal/scope.go \
+    's/\t\t\tcase \*ssa\.Alloc, \*ssa\.FreeVar:\n/\t\t\tdefault:\n/' \
+    "${bounddiff[@]}"
 control "Go: a load of the variable is not read" internal/scope.go \
     's/b, o = c\.scopeOnlyBound\(s, use, seen\)/b, o = false, use != nil/' \
     "${bounddiff[@]}"

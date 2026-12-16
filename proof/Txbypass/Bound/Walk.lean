@@ -33,6 +33,10 @@ inductive Variant where
   | fieldAny
   /-- A variable met again fails, in place of adding nothing. -/
   | metFails
+  /-- A store of the value is followed whatever its address is, as #210 had
+  it: a field or a package-level variable is read only through the address
+  stored to (#250, #251). -/
+  | storeAny
   deriving DecidableEq, Repr
 
 /-- What a referrer that is no bound use gives: `only = false`, or, for the
@@ -56,7 +60,8 @@ def Graph.onlyBound (g : Graph) (var : Variant) : Nat → List Nat → Nat → O
         | .call _ args => if g.givenTx x args then some (true, true, seen) else var.fail b seen
         | .field _ f' _ =>
           if var = .fieldAny || g.storesOnly f' then some (b, true, seen) else var.fail b seen
-        | .store a y => if y = x then join b (g.varBound var f seen a) else var.fail b seen
+        | .store a y =>
+          if y = x ∧ (var = .storeAny ∨ g.isVar a) then join b (g.varBound var f seen a) else var.fail b seen
         | _ => var.fail b seen
       | acc => acc) (some (false, true, seen))
 

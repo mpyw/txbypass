@@ -8,9 +8,8 @@
 // on every graph that passes Graph.wf and Graph.plain (Graph.bound_sound), and
 // ends on every graph (Graph.bound_ends).
 //
-// Some shapes break Graph.plain: a field, a pointer to the variable, a literal
-// that writes the variable it captures (#251), and a package-level variable,
-// on which Go crashes (#250). They are counted under ceilings.
+// Some shapes break Graph.plain: a pointer to the variable, and a literal that
+// writes the variable it captures (#251). They are counted under a ceiling.
 //
 //declscope:namespace scope
 package internal
@@ -43,15 +42,12 @@ const (
 	// scopeBoundMinPerShape is how many values each shape needs. Observed: at
 	// least 126, for a pointer copied back and forth.
 	scopeBoundMinPerShape = 100
-	// scopeBoundMaxCrashes is how many walks crash on a package-level variable
-	// (#250). Observed: 57. The seed is fixed, so the count is too.
-	scopeBoundMaxCrashes = 57
 	// scopeBoundMaxNotPlain is how many values are bound while a variable the walk
 	// read is not plain, so Graph.bound_sound says nothing of them (#251).
-	// Observed: 252. Most come from a literal that writes a variable it
+	// Observed: 238. Most come from a literal that writes a variable it
 	// captures, as func() { m0 = m1 }(), whose loads outside the literal
 	// the walk never reads.
-	scopeBoundMaxNotPlain = 252
+	scopeBoundMaxNotPlain = 238
 )
 
 // scopeBoundHeader declares what the generated functions use.
@@ -193,9 +189,7 @@ type scopeBoundCase struct {
 	name    string
 	src     string
 	request map[string]any
-	// crashed is set when the Go walk panicked, and bound, only and seen
-	// are what it answered otherwise.
-	crashed     bool
+	// bound, only and seen are what the Go walk answered.
 	bound, only bool
 	seen        []int
 	shapes      []string
@@ -306,15 +300,10 @@ func scopeBoundInstr(instr ssa.Instruction, ids *scopeBoundIDs) []any {
 }
 
 // scopeBoundAsk runs the Go walk from v.
-func scopeBoundAsk(c *checker, s txScope, v ssa.Value) (bound, only bool, seen map[ssa.Value]bool, crashed bool) {
+func scopeBoundAsk(c *checker, s txScope, v ssa.Value) (bound, only bool, seen map[ssa.Value]bool) {
 	seen = make(map[ssa.Value]bool)
-	defer func() {
-		if recover() != nil {
-			crashed = true
-		}
-	}()
 	bound, only = c.scopeOnlyBound(s, v, seen)
-	return bound, only, seen, false
+	return bound, only, seen
 }
 
 // scopeBoundVar is the variable a free variable is bound to, through every
@@ -439,15 +428,13 @@ func TestBoundAgreesWithLean(t *testing.T) {
 						"fn": "bound", "instrs": kept, "txs": txs, "globals": globals, "v": ids.of(v),
 					},
 				}
-				bound, only, seen, crashed := scopeBoundAsk(c, s, v)
-				bc.crashed, bc.bound, bc.only = crashed, bound, only
+				bound, only, seen := scopeBoundAsk(c, s, v)
+				bc.bound, bc.only = bound, only
 				for a := range seen {
 					bc.seen = append(bc.seen, ids.of(a))
 				}
 				slices.Sort(bc.seen)
-				if crashed {
-					bc.shapes = append(bc.shapes, "crash")
-				} else if only {
+				if only {
 					if bound {
 						bc.shapes = append(bc.shapes, "bound")
 					}
@@ -498,9 +485,6 @@ func TestBoundAgreesWithLean(t *testing.T) {
 		for _, s := range c.shapes {
 			shapes[s]++
 		}
-		if c.crashed {
-			continue
-		}
 		slices.Sort(ans.Seen)
 		if c.bound != ans.Bound || c.only != ans.Only {
 			t.Errorf("%s: Go gives bound %v, only %v, the Lean port %v, %v\nfunc:\n%s", c.name, c.bound, c.only, ans.Bound, ans.Only, c.src)
@@ -520,9 +504,6 @@ func TestBoundAgreesWithLean(t *testing.T) {
 		if shapes[s] < scopeBoundMinPerShape {
 			t.Errorf("only %d values of shape %q, fewer than %d", shapes[s], s, scopeBoundMinPerShape)
 		}
-	}
-	if shapes["crash"] > scopeBoundMaxCrashes {
-		t.Errorf("the Go walk crashed on %d values, more than %d (#250)", shapes["crash"], scopeBoundMaxCrashes)
 	}
 	if shapes["bound, not plain"] > scopeBoundMaxNotPlain {
 		t.Errorf("%d values are bound with a variable read that is not plain, more than %d (#251)", shapes["bound, not plain"], scopeBoundMaxNotPlain)

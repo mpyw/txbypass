@@ -113,10 +113,10 @@ theorem Graph.fold_val {g : Graph} {f x : Nat}
       · exact keep b₀ (by simp [valStep, hs]) hs
       · exact (failed (by simp [valStep, hs, Variant.fail])).elim
     | store a y =>
-      by_cases hy : y = x
-      · subst hy
+      by_cases hy : y = x ∧ g.isVar a = true
+      · obtain ⟨rfl, hva⟩ := hy
         have hstep : g.valStep .real f y (some (b₀, true, s₀)) (.store a y) =
-            join b₀ (g.varBound .real f s₀ a) := by simp [valStep]
+            join b₀ (g.varBound .real f s₀ a) := by simp [valStep, hva]
         rw [hstep] at h
         match hv : g.varBound .real f s₀ a, h with
         | none, h => simp [join, stuckN] at h
@@ -134,7 +134,7 @@ theorem Graph.fold_val {g : Graph} {f x : Nat}
             by_cases h₁ : a' ∈ s₁
             · exact addrOK_mono hs₁ (hn₀ a' h₁ hn)
             · exact hn₁ a' ha' h₁
-      · exact (failed (by simp [valStep, hy, Variant.fail])).elim
+      · exact (failed (by simp only [valStep, reduceCtorEq, false_or, hy, ite_false, Variant.fail])).elim
     | load _ _ => exact (failed (by simp [valStep, Variant.fail])).elim
     | alloc _ => exact (failed (by simp [valStep, Variant.fail])).elim
     | close _ => exact (failed (by simp [valStep, Variant.fail])).elim

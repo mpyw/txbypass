@@ -31,8 +31,9 @@ model takes from it:
   call's result, not a package-level variable.
 
 go/ssa gives a package-level variable (`*ssa.Global`) no referrers.
-`Graph.globals` lists them, and `Graph.refs` gives each none. Go dereferences
-the nil list and crashes (#250); the port reads it as empty.
+`Graph.globals` lists them, and `Graph.refs` gives each none. The walk never
+reads the referrers of one: it follows a store only into a variable
+(`Graph.isVar`), so `global = m` is a use (#250).
 -/
 
 namespace Txbypass.Bound
@@ -130,6 +131,11 @@ def Graph.freeVars (g : Graph) : List Nat :=
   g.instrs.flatMap fun i => match i with
     | .close bs => bs.map (·.2)
     | _ => []
+
+/-- A variable of the function (`alloc`), or the free variable of a literal:
+`*ssa.Alloc` or `*ssa.FreeVar`. The walk follows a store to no other
+address. -/
+def Graph.isVar (g : Graph) (a : Nat) : Bool := decide (Instr.alloc a ∈ g.instrs) || decide (a ∈ g.freeVars)
 
 /-- Every value an instruction defines. -/
 def Graph.defined (g : Graph) : List Nat := g.instrs.flatMap Instr.defs

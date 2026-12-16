@@ -400,3 +400,21 @@ func LiteralRepositoryReadField(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
+
+var kept *Manager
+
+// No crash: a repository kept in a package-level variable can be read
+// anywhere, so it is a use, given the transaction or not (#250).
+func LiteralRepositoryGlobal(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	m := &Manager{DB: db} // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	kept = m
+	if err := m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
