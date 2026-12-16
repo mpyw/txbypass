@@ -17,6 +17,13 @@ is the one asked about.
   which no run uses but through the transaction.
 * `literal_bound` (#202): a literal built on the handle, kept in a variable
   and given the transaction, is bound, and no run uses it.
+* `field_bound` (#258): the same, kept in a field of a struct literal whose
+  copy is given the transaction, as `Service{m: m}.Run(tx)`.
+* `structAny_unsound`: taking a struct the value is kept in for bound as the
+  receiver of any call misses `svc.Count()`.
+* `fieldOfAny_unsound`: following a store into a field of any value, as of
+  a struct a package-level pointer points to, misses a read of the field
+  through another load of the pointer.
 * `field_alias`, `pointer_alias`, `captured_alias` (#251) and
   `global_alias` (#250): the rule of #210 (`Variant.asOf210`) binds the
   value, and a run uses it. It reads a field, a package-level variable or
@@ -27,13 +34,18 @@ is the one asked about.
 
 namespace Txbypass.Bound
 
-/-- A call handed `obj` is a use, unless it is given the transaction with
-`obj` its receiver. -/
-theorem Graph.uses_call {g : Graph} {m : Mach} {y fn : Nat} {args : List Nat} (hy : m.reg y = .obj)
-    (hm : y ∈ fn :: args)
-    (hn : ¬ (args.head?.map m.reg = some .obj ∧ args.tail.any (fun y => decide (y ∈ g.txs)) = true)) :
+/-- A call handed a value that leads to `obj`, and not given the
+transaction, is a use. -/
+theorem Graph.uses_reach {g : Graph} {m : Mach} {y fn : Nat} {args : List Nat} (hy : m.Reaches (m.reg y))
+    (hm : y ∈ fn :: args) (hn : args.tail.any (fun y => decide (y ∈ g.txs)) = false) :
     g.Uses m (.call fn args) :=
-  ⟨⟨y, hm, hy ▸ .obj⟩, hn⟩
+  ⟨⟨y, hm, hy⟩, fun ⟨_, h⟩ => by rw [hn] at h; cases h⟩
+
+/-- A call handed `obj`, and not given the transaction, is a use. -/
+theorem Graph.uses_call {g : Graph} {m : Mach} {y fn : Nat} {args : List Nat} (hy : m.reg y = .obj)
+    (hm : y ∈ fn :: args) (hn : args.tail.any (fun y => decide (y ∈ g.txs)) = false) :
+    g.Uses m (.call fn args) :=
+  g.uses_reach (hy ▸ .obj) hm hn
 
 /-- #208: `m := &Manager{DB: db}; orig := m; defer func() { m = orig }();
 m = orig; m.CreateWithTx(tx)`. `1` and `2` are `m` and `orig`, `5` and `6`
@@ -146,5 +158,36 @@ theorem global_alias :
     cAliasGlobal.Uses (cAliasGlobal.exec 0 [(0, 0), (1, 0)]) (.call 10 [2, 5]) ∧
     cAliasGlobal.valueBound .real 0 = some false :=
   ⟨by decide, by decide, cAliasGlobal.uses_call (y := 2) rfl (by decide) (by decide), by decide⟩
+
+/-- #258: `svc := Service{m: m}; svc.Run(tx)`, with `1` the literal, `3`
+its copy and `4` the transaction. -/
+def cService : Graph := ⟨[.alloc 1, .field 1 2 0, .store 2 0, .copy 1 3, .call 20 [3, 4]], [4], []⟩
+
+theorem field_bound :
+    cService.valueBound .real 0 = some true ∧ ∀ t, ∀ ins ∈ cService.instrs, ¬ cService.Uses (cService.exec 0 t) ins :=
+  ⟨by decide, fun t ins hi => Graph.bound_sound (by decide) (by decide) t ins hi⟩
+
+/-- `svc := &PService{m: m}; svc.Count(); m.CreateWithTx(tx)`. -/
+def cStruct : Graph := ⟨[.alloc 1, .field 1 2 0, .store 2 0, .call 10 [1, 5], .call 11 [0, 6]], [6], []⟩
+
+theorem structAny_unsound :
+    cStruct.wf 0 = true ∧ cStruct.valueBound .structAny 0 = some true ∧
+    cStruct.Uses (cStruct.exec 0 [(0, 0), (1, 0), (2, 0)]) (.call 10 [1, 5]) ∧
+    cStruct.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cStruct.uses_reach (y := 1) (.fld (i := 0) (by exact .obj)) (by decide) (by decide),
+    by decide⟩
+
+/-- `global.m = m; global.m.Exists(name); m.CreateWithTx(tx)`, with `global`
+the package-level pointer `1` to the struct `9`. -/
+def cFieldOfAny : Graph :=
+  ⟨[.alloc 9, .store 1 9, .load 1 2, .field 2 3 0, .store 3 0, .load 1 4, .field 4 5 0, .load 5 6,
+    .call 10 [6, 7], .call 11 [0, 8]], [8], [1]⟩
+
+theorem fieldOfAny_unsound :
+    cFieldOfAny.wf 0 = true ∧ cFieldOfAny.valueBound .fieldOfAny 0 = some true ∧
+    cFieldOfAny.Uses (cFieldOfAny.exec 0 [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0)])
+      (.call 10 [6, 7]) ∧
+    cFieldOfAny.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cFieldOfAny.uses_call (y := 6) rfl (by decide) (by decide), by decide⟩
 
 end Txbypass.Bound

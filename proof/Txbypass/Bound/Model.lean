@@ -7,7 +7,9 @@ transaction: whether every use of it, or of a variable it is kept in, is a
 call given the transaction, and one is. It walks the value's referrers with
 `scopeOnlyBound`, and each variable the value is stored to with
 `scopeVarBound`: the variable's loads, and the free variable of each literal
-that captures it.
+that captures it. A field of a struct variable the value is stored to is
+walked with `scopeFieldBound` (#258): each address of the field, read as a
+variable is, and each use of the whole struct.
 
 The walk does not read blocks or their order. A literal that captures a
 variable may run at any point, any number of times. So this model is a flat
@@ -52,6 +54,11 @@ namespace Txbypass.Bound
 * `alloc a` defines `a`, a new variable (`*ssa.Alloc`).
 * `close bs` makes a literal (`*ssa.MakeClosure`). Each pair is a captured
   address and the free variable it binds, in order.
+* `copy a x` loads a whole struct from address `a` and defines `x` (an
+  `*ssa.UnOp` with `token.MUL` of a struct type), as `svc` in `svc.Run(tx)`
+  with a value receiver.
+* `ext x f i` defines `f`, field `i` of the struct value `x`
+  (`*ssa.Field`).
 * `other d ops` is any other instruction, as a phi or a conversion. It
   defines `d` from one of `ops`. -/
 inductive Instr where
@@ -62,6 +69,8 @@ inductive Instr where
   | load (a x : Nat)
   | alloc (a : Nat)
   | close (bs : List (Nat × Nat))
+  | copy (a x : Nat)
+  | ext (x f i : Nat)
   | other (d : Nat) (ops : List Nat)
   deriving DecidableEq, Repr, Inhabited
 
@@ -75,6 +84,8 @@ def Instr.ops : Instr → List Nat
   | .load a _ => [a]
   | .alloc _ => []
   | .close bs => bs.map (·.1)
+  | .copy a _ => [a]
+  | .ext x _ _ => [x]
   | .other _ ops => ops
 
 /-- The values an instruction defines. A free variable is bound, not
@@ -83,6 +94,8 @@ def Instr.defs : Instr → List Nat
   | .field _ f _ => [f]
   | .load _ x => [x]
   | .alloc a => [a]
+  | .copy _ x => [x]
+  | .ext _ f _ => [f]
   | .other d _ => [d]
   | _ => []
 
@@ -143,6 +156,15 @@ def Graph.root (g : Graph) : Nat → Nat → Option Nat
 /-- `Graph.root` with a step for each instruction, more than any nesting of
 literals. -/
 def Graph.var (g : Graph) (a : Nat) : Option Nat := g.root (g.instrs.length + 1) a
+
+/-- `scopeField`: the struct variable of the function and the field that a
+store to `a` writes, when `a` is a field address of a variable (`alloc`),
+as `h.m` in `h.m = m` or `Service{m: m}` (#258). None for a field of any
+other value, which can be read anywhere. -/
+def Graph.fieldAt (g : Graph) (a : Nat) : Option (Nat × Nat) :=
+  g.instrs.findSome? fun i => match i with
+    | .field s f j => if f = a ∧ Instr.alloc s ∈ g.instrs then some (s, j) else none
+    | _ => none
 
 /-- Every value an instruction defines. -/
 def Graph.defined (g : Graph) : List Nat := g.instrs.flatMap Instr.defs

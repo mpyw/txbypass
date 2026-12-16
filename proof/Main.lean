@@ -229,15 +229,22 @@ def instrOf (j : Json) : Except String Instr := do
       match q with
       | [b, fv] => pure (b, fv)
       | _ => throw "a binding is not [address, free variable]")
+  | "copy" => return .copy (← nat 1) (← nat 2)
+  | "ext" => return .ext (← nat 1) (← nat 2) (← nat 3)
   | "other" => return .other (← nat 1) (← natsOf (a.getD 2 Json.null))
   | other => throw s!"unknown instruction {other}"
+
+/-- A place read: a variable as its number, a field as `[s, i]`. -/
+def placeJson : Place → Json
+  | .var a => toJson a
+  | .fld s i => toJson [s, i]
 
 /-- `bound`: for `{"instrs": [...], "txs": [...], "globals": [...], "v": n}`,
 with each instruction one of `["debug", x]`, `["call", fn, [arg, ...]]`,
 `["field", x, f, i]`, `["store", a, x]`, `["load", a, x]`, `["alloc", a]`,
-`["close", [[a, fv], ...]]` and `["other", d, [op, ...]]`, whether the graph
-passes `Graph.wf` for `v`, and the walk's `bound`, `only`
-and the variables it read. -/
+`["close", [[a, fv], ...]]`, `["copy", a, x]`, `["ext", x, f, i]` and
+`["other", d, [op, ...]]`, whether the graph passes `Graph.wf` for `v`, and
+the walk's `bound`, `only` and the places it read. -/
 def answer (j : Json) : Except String Json := do
   let g : Graph := ⟨← (← j.getObjValAs? (List Json) "instrs").mapM instrOf,
     ← j.getObjValAs? (List Nat) "txs", ← j.getObjValAs? (List Nat) "globals"⟩
@@ -246,7 +253,7 @@ def answer (j : Json) : Except String Json := do
   | none => throw "the walk ran out of fuel"
   | some (b, o, seen) =>
     return Json.mkObj [("wf", toJson (g.wf v)),
-      ("bound", toJson b), ("only", toJson o), ("seen", toJson seen)]
+      ("bound", toJson b), ("only", toJson o), ("seen", Json.arr (seen.map placeJson).toArray)]
 
 end Bound
 

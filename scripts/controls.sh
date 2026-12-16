@@ -540,7 +540,7 @@ control "the port of mayHold reads on only from a handle with no field, as befor
 # proves sound. Each bug is a plausible slip in internal/scope.go.
 bounddiff=(go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal)
 control "Go: a variable met again fails" internal/scope.go \
-    's/\tif seen\[addr\] \{\n\t\treturn false, true/\tif seen[addr] {\n\t\treturn false, false/' \
+    's/\tif seen\[scopePlace\{addr, -1\}\] \{\n\t\treturn false, true/\tif seen[scopePlace{addr, -1}] {\n\t\treturn false, false/' \
     "${bounddiff[@]}"
 control "Go: any call binds the value once one is given the transaction, as #203 had it (#209)" internal/scope.go \
     's/\t\t\to = b\n/\t\t\to = true\n/' \
@@ -566,6 +566,24 @@ control "Go: a load of the variable is not read" internal/scope.go \
 control "Go: the free variable of a literal that captures the variable is not read" internal/scope.go \
     's/b, o = c\.scopeVarBound\(s, fv, seen\)/b, o = false, fv != nil/' \
     "${bounddiff[@]}"
+control "Go: a store of the value into a field of a struct variable is a use, as before #258" internal/scope.go \
+    's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
+    "${bounddiff[@]}"
+control "Go: a store into a field of any value is followed, as of a struct a literal captures (#258)" internal/scope.go \
+    's/\t_, ok = f\.X\.\(\*ssa\.Alloc\)\n\treturn f, ok/\treturn f, true/' \
+    "${bounddiff[@]}"
+control "Go: a field met again fails (#258)" internal/scope.go \
+    's/\tif seen\[scopePlace\{st, i\}\] \{\n\t\treturn false, true/\tif seen[scopePlace{st, i}] {\n\t\treturn false, false/' \
+    "${bounddiff[@]}"
+control "Go: a struct the value is kept in passes as the receiver of any call (#258)" internal/scope.go \
+    's/b = c\.scopeGivenTx\(s, use, st\)\n\t\t\to = b/b = c.scopeGivenTx(s, use, st)\n\t\t\to = true/' \
+    "${bounddiff[@]}"
+control "Go: a copy of the struct passes as the receiver of any call (#258)" internal/scope.go \
+    's/b = c\.scopeGivenTx\(s, use, x\)\n\t\t\to = b/b = c.scopeGivenTx(s, use, x)\n\t\t\to = true/' \
+    "${bounddiff[@]}"
+control "Go: a load of the field is not read (#258)" internal/scope.go \
+    's/(func \(c \*checker\) scopeFieldAddrBound.*?)b, o = c\.scopeOnlyBound\(s, use, seen\)/$1b, o = false, use != nil/s' \
+    "${bounddiff[@]}"
 
 # The port, and what a run is, in proof/Txbypass/Bound.
 control "the port takes a field address stored elsewhere for a build" proof/Txbypass/Bound/Model.lean \
@@ -579,6 +597,12 @@ control "the port binds through a variable whose walk failed" proof/Txbypass/Bou
     ./proof/verify.sh
 control "the port follows a store into the address stored to, whatever it is" proof/Txbypass/Bound/Model.lean \
     's/def Graph\.var \(g : Graph\) \(a : Nat\) : Option Nat := g\.root \(g\.instrs\.length \+ 1\) a/def Graph.var (g : Graph) (a : Nat) : Option Nat := some a/' \
+    ./proof/verify.sh
+control "the port follows a store into a field of any value, as of a struct a package-level pointer points to (#258)" proof/Txbypass/Bound/Model.lean \
+    's/if f = a ∧ Instr\.alloc s ∈ g\.instrs then/if f = a then/' \
+    ./proof/verify.sh
+control "a pointer to a struct whose field holds the value leads nowhere (#258)" proof/Txbypass/Bound/Run.lean \
+    's/  \| fld \{l : Loc\} \{i : Nat\} : m\.Reaches \(m\.mem \(\.fld l i\)\) → m\.Reaches \(\.ptr l\)\n//' \
     ./proof/verify.sh
 control "a load through a field of the value is no use" proof/Txbypass/Bound/Run.lean \
     's/\| \.load a _ => m\.reg a = \.obj ∨ ∃ l, m\.reg a = \.ptr l ∧ l\.inObj = true/| .load a _ => m.reg a = .obj/' \
@@ -622,6 +646,9 @@ control "Go: a method that returns its receiver is a root of its own" internal/h
     "${oracle[@]}"
 control "Go: a path within another compares the number of its fields, not the fields" internal/handle/handle.go \
     's/len\(p\.fields\) >= len\(q\.fields\) && slices\.Equal\(p\.fields\[:len\(q\.fields\)\], q\.fields\)/len(p.fields) >= len(q.fields)/' \
+    "${oracle[@]}"
+control "Go: a repository kept in a field of a struct variable is used, as before #258" internal/scope.go \
+    's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
     "${oracle[@]}"
 }
 

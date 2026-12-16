@@ -68,9 +68,6 @@ var oracleCeilings = map[string]struct {
 	// A load of q, a variable with one store in a loop, is read as that
 	// store's value, though it may hold an earlier iteration's.
 	"false q": {"#257", 37},
-	// A repository kept in a struct field is reported, though every call
-	// through the struct is given the transaction.
-	"false field": {"#258", 12},
 	// A check of err in a loop that another error reaches is no failed
 	// edge, so a use only a failed begin reaches is reported.
 	"false failed": {"#261", 19},
@@ -372,7 +369,6 @@ func oracleRepos(rng *rand.Rand, name string, line int) *oracleFunc {
 		case k < 8:
 			r := repos[rng.IntN(len(repos))]
 			s := repo{fmt.Sprintf("s%d", len(services)), r.site}
-			f.sites[r.site].tag = "field"
 			f.shapes["repository in a field"] = true
 			o.write(0, s.name+" := Service{r: "+r.name+"}")
 			services = append(services, s)

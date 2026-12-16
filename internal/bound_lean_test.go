@@ -8,7 +8,8 @@
 // on every graph that passes Graph.wf (Graph.bound_sound), and ends on every
 // graph (Graph.bound_ends). The functions keep the value in a field, a
 // pointer to a variable, a variable a literal writes, and a package-level
-// variable too (#250, #251).
+// variable too (#250, #251), and in a field of a struct variable or literal,
+// used as a whole, copied, or through the field (#258).
 //
 //declscope:namespace scope
 package internal
@@ -39,7 +40,7 @@ const (
 	scopeBoundPackages   = 20
 	scopeBoundPerPackage = 100
 	// scopeBoundMinPerShape is how many values each shape needs. Observed: at
-	// least 126, for a pointer copied back and forth.
+	// least 147, for a pointer copied back and forth.
 	scopeBoundMinPerShape = 100
 )
 
@@ -62,6 +63,19 @@ func (m *Manager) CreateWithTx(tx *Tx, name string) error { return nil }
 func (m *Manager) Self() *Manager                        { return m }
 
 type holder struct{ m *Manager }
+
+type Service struct {
+	m *Manager
+	n int
+}
+
+func (s Service) Run(tx *Tx) error { return nil }
+func (s Service) Count() int       { return 0 }
+
+type PService struct{ m, m2 *Manager }
+
+func (s *PService) Run(tx *Tx) error { return nil }
+func (s *PService) Count() int       { return 0 }
 
 var global *Manager
 
@@ -101,7 +115,7 @@ func (g *scopeBoundGen) block(depth int) {
 
 func (g *scopeBoundGen) stmt(depth int) {
 	deep := depth < 3
-	switch k := g.rng.IntN(42); {
+	switch k := g.rng.IntN(54); {
 	case k < 8:
 		g.line(depth, "_ = "+g.m()+".CreateWithTx(tx, name)")
 	case k < 10:
@@ -165,8 +179,48 @@ func (g *scopeBoundGen) stmt(depth int) {
 		a, b := g.m(), g.m()
 		g.line(depth, "defer func() { "+a+" = "+b+" }()")
 		g.line(depth, b+" = "+a)
+	// #258: the value kept in a field of a struct variable, h for the whole
+	// function.
+	case k < 44:
+		g.line(depth, "h.m = "+g.m())
+	case k < 46:
+		g.line(depth, g.m()+" = h.m")
+	case k < 48:
+		g.line(depth, "_ = h.m.CreateWithTx(tx, name)")
+	case k < 49:
+		g.line(depth, "h.m = h.m")
+	case k < 50 && g.rng.IntN(3) == 0:
+		g.line(depth, "_ = h.m.Exists(name)")
+	case k < 51 && g.rng.IntN(3) == 0:
+		g.line(depth, "func() { h.m = "+g.m()+" }()")
+	case k < 54:
+		g.service(depth)
 	default:
 		g.line(depth, "_ = "+g.m()+".CreateWithTx(tx, name)")
+	}
+}
+
+// service writes a struct literal that keeps the value, used as a whole or
+// through its field (#258).
+func (g *scopeBoundGen) service(depth int) {
+	m := g.m()
+	switch g.rng.IntN(11) {
+	case 0, 1:
+		g.line(depth, "{ svc := Service{m: "+m+"}; _ = svc.Run(tx) }")
+	case 2, 3:
+		g.line(depth, "{ svc := &PService{m: "+m+", m2: "+g.m()+"}; _ = svc.Run(tx) }")
+	case 4, 5:
+		g.line(depth, "{ svc := Service{m: "+m+", n: 1}; _ = svc.n; _ = svc.m.CreateWithTx(tx, name) }")
+	case 6:
+		g.line(depth, "{ svc := Service{m: "+m+"}; _ = svc.Count() }")
+	case 7:
+		g.line(depth, "{ svc := &PService{m: "+m+"}; _ = svc.m.Exists(name) }")
+	case 8:
+		g.line(depth, "{ svc := Service{m: "+m+"}; use(svc) }")
+	case 9:
+		g.line(depth, "{ svc := &PService{m: "+m+"}; _ = svc.Count() }")
+	default:
+		g.line(depth, "{ svc := Service{m: "+m+"}; s2 := svc; _ = s2.Run(tx); "+g.m()+" = svc.m }")
 	}
 }
 
@@ -184,7 +238,7 @@ type scopeBoundCase struct {
 	request map[string]any
 	// bound, only and seen are what the Go walk answered.
 	bound, only bool
-	seen        []int
+	seen        []string
 	shapes      []string
 }
 
@@ -265,8 +319,13 @@ func scopeBoundInstr(instr ssa.Instruction, ids *scopeBoundIDs) []any {
 		return []any{"store", ids.of(instr.Addr), ids.of(instr.Val)}
 	case *ssa.UnOp:
 		if instr.Op == token.MUL {
+			if _, ok := instr.Type().Underlying().(*types.Struct); ok {
+				return []any{"copy", ids.of(instr.X), ids.of(instr)}
+			}
 			return []any{"load", ids.of(instr.X), ids.of(instr)}
 		}
+	case *ssa.Field:
+		return []any{"ext", ids.of(instr.X), ids.of(instr), instr.Field}
 	case *ssa.Alloc:
 		return []any{"alloc", ids.of(instr)}
 	case *ssa.MakeClosure:
@@ -292,11 +351,31 @@ func scopeBoundInstr(instr ssa.Instruction, ids *scopeBoundIDs) []any {
 	return []any{"other", d, scopeBoundIDList(ops, ids)}
 }
 
-// scopeBoundAsk runs the Go walk from v.
-func scopeBoundAsk(c *checker, s txScope, v ssa.Value) (bound, only bool, seen map[ssa.Value]bool) {
-	seen = make(map[ssa.Value]bool)
+// scopeBoundAsk runs the Go walk from v. vars are the variables it read, and
+// fields the struct variables, each with a field it read.
+func scopeBoundAsk(c *checker, s txScope, v ssa.Value) (bound, only bool, vars map[ssa.Value]bool, fields []scopePlace) {
+	seen := make(map[scopePlace]bool)
 	bound, only = c.scopeOnlyBound(s, v, seen)
-	return bound, only, seen
+	vars = make(map[ssa.Value]bool)
+	for p := range seen {
+		if p.field < 0 {
+			vars[p.addr] = true
+		} else {
+			fields = append(fields, p)
+		}
+	}
+	return bound, only, vars, fields
+}
+
+// scopeBoundCopied reports whether a struct variable of fields is read as a
+// whole: copied, as svc in svc.Run(tx) with a value receiver.
+func scopeBoundCopied(fields []scopePlace) bool {
+	return slices.ContainsFunc(fields, func(p scopePlace) bool {
+		return slices.ContainsFunc(*p.addr.Referrers(), func(r ssa.Instruction) bool {
+			_, ok := r.(*ssa.UnOp)
+			return ok
+		})
+	})
 }
 
 // scopeBoundVar is the variable a free variable is bound to, through every
@@ -375,7 +454,7 @@ func TestBoundAgreesWithLean(t *testing.T) {
 			g := &scopeBoundGen{rng: rng}
 			g.block(0)
 			bodies[fi] = g.out.String()
-			fmt.Fprintf(&src, "\nfunc f%d(db *DB, tx *Tx, name string) {\n", fi)
+			fmt.Fprintf(&src, "\nfunc f%d(db *DB, tx *Tx, name string) {\n\tvar h holder\n", fi)
 			for i := range scopeBoundVars {
 				if i == 0 || g.rng.IntN(2) == 0 {
 					fmt.Fprintf(&src, "\tm%d := %s\n", i, g.made())
@@ -387,6 +466,7 @@ func TestBoundAgreesWithLean(t *testing.T) {
 			for i := range scopeBoundVars {
 				fmt.Fprintf(&src, "\t_ = m%d\n", i)
 			}
+			src.WriteString("\t_ = h\n")
 			src.WriteString("}\n")
 		}
 		p := scopeBoundBuild(t, src.String())
@@ -421,10 +501,13 @@ func TestBoundAgreesWithLean(t *testing.T) {
 						"fn": "bound", "instrs": kept, "txs": txs, "globals": globals, "v": ids.of(v),
 					},
 				}
-				bound, only, seen := scopeBoundAsk(c, s, v)
+				bound, only, seen, fields := scopeBoundAsk(c, s, v)
 				bc.bound, bc.only = bound, only
 				for a := range seen {
-					bc.seen = append(bc.seen, ids.of(a))
+					bc.seen = append(bc.seen, fmt.Sprint(ids.of(a)))
+				}
+				for _, p := range fields {
+					bc.seen = append(bc.seen, fmt.Sprintf("[%d,%d]", ids.of(p.addr), p.field))
 				}
 				slices.Sort(bc.seen)
 				if only {
@@ -446,6 +529,15 @@ func TestBoundAgreesWithLean(t *testing.T) {
 					if scopeBoundCycle(seen) {
 						bc.shapes = append(bc.shapes, "copied back and forth")
 					}
+					if len(fields) > 0 {
+						bc.shapes = append(bc.shapes, "a field read")
+						if bound {
+							bc.shapes = append(bc.shapes, "bound through a field")
+						}
+					}
+					if scopeBoundCopied(fields) {
+						bc.shapes = append(bc.shapes, "a struct copied")
+					}
 				} else {
 					bc.shapes = append(bc.shapes, "not bound")
 				}
@@ -463,10 +555,10 @@ func TestBoundAgreesWithLean(t *testing.T) {
 	shapes := make(map[string]int)
 	for i, c := range cases {
 		var ans struct {
-			Wf    bool  `json:"wf"`
-			Bound bool  `json:"bound"`
-			Only  bool  `json:"only"`
-			Seen  []int `json:"seen"`
+			Wf    bool              `json:"wf"`
+			Bound bool              `json:"bound"`
+			Only  bool              `json:"only"`
+			Seen  []json.RawMessage `json:"seen"`
 		}
 		if err := json.Unmarshal(answers[i], &ans); err != nil {
 			t.Fatal(err)
@@ -477,19 +569,24 @@ func TestBoundAgreesWithLean(t *testing.T) {
 		for _, s := range c.shapes {
 			shapes[s]++
 		}
-		slices.Sort(ans.Seen)
+		seen := make([]string, len(ans.Seen))
+		for i, p := range ans.Seen {
+			seen[i] = string(p)
+		}
+		slices.Sort(seen)
 		if c.bound != ans.Bound || c.only != ans.Only {
 			t.Errorf("%s: Go gives bound %v, only %v, the Lean port %v, %v\nfunc:\n%s", c.name, c.bound, c.only, ans.Bound, ans.Only, c.src)
 			continue
 		}
 		// A walk that failed returned at the first referrer that failed,
 		// which depends on the order of the referrers.
-		if c.only && !slices.Equal(c.seen, ans.Seen) {
-			t.Errorf("%s: Go read the variables %v, the Lean port %v\nfunc:\n%s", c.name, c.seen, ans.Seen, c.src)
+		if c.only && !slices.Equal(c.seen, seen) {
+			t.Errorf("%s: Go read the places %v, the Lean port %v\nfunc:\n%s", c.name, c.seen, seen, c.src)
 		}
 	}
 	t.Logf("compared %d values, shapes %v", len(cases), shapes)
-	for _, s := range []string{"bound", "not bound", "a variable read", "two variables read", "a free variable read", "copied back and forth"} {
+	for _, s := range []string{"bound", "not bound", "a variable read", "two variables read", "a free variable read", "copied back and forth",
+		"a field read", "bound through a field", "a struct copied"} {
 		if shapes[s] < scopeBoundMinPerShape {
 			t.Errorf("only %d values of shape %q, fewer than %d", shapes[s], s, scopeBoundMinPerShape)
 		}
