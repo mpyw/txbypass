@@ -38,15 +38,23 @@ if ! [[ $jobs_max =~ ^[1-9][0-9]*$ ]]; then
     echo "TXBYPASS_CONTROLS_JOBS is $jobs_max, not a positive number" >&2
     exit 2
 fi
-place=0 ran=0
 baselined=""
 # The differential tests run the model that proof/ builds.
 export TXBYPASS_LEAN_MODEL=${TXBYPASS_LEAN_MODEL:-$PWD/proof/.lake/build/bin/txbypassmodel}
 rebuild_model() { (cd proof && lake build txbypassmodel >/dev/null 2>&1); }
 
-# Each control writes its outcome to a file named by its place, and the
-# outcomes are printed in the order of this file once all have run.
+# Colors on a terminal and in GitHub Actions, unless NO_COLOR is set.
+c_green= c_red= c_yellow= c_dim= c_off=
+if [ -z "${NO_COLOR:-}" ] && { [ -t 1 ] || [ "${GITHUB_ACTIONS:-}" = true ]; }; then
+    c_green=$'\033[32m' c_red=$'\033[1;31m' c_yellow=$'\033[33m' c_dim=$'\033[2m' c_off=$'\033[0m'
+fi
+
+# Each control writes its outcome to $work/<place>, then the seconds it took
+# to $work/<place>.secs. A line is printed as each finishes, and the outcomes
+# in the order of this file once all have.
 work=$(mktemp -d)
+place=0 ran=0 counting=false finished=0 start=$SECONDS
+running=()
 
 # control <name> <file> <perl substitution> <command that must fail>
 #
@@ -61,19 +69,80 @@ control() {
         return
     fi
     ran=$((ran + 1))
-    local out="$work/$place"
-    if [[ $2 != *.go ]]; then
-        wait
+    if $counting; then
+        return
     fi
-    baseline "$@" >"$out" 2>&1 || return
-    if [[ $2 == *.go ]]; then
-        while [ "$(jobs -rp | wc -l)" -ge "$jobs_max" ]; do
+    print_finished
+    if [[ $2 != *.go ]] && [ ${#running[@]} -gt 0 ]; then
+        progress "${c_dim}waiting${c_off}" "for $(jobs -rp | wc -l | tr -d " ") running controls, to run $1 alone"
+        while [ ${#running[@]} -gt 0 ]; do
+            print_finished
             sleep 0.2
         done
-        overlay_control "$@" >"$out" 2>&1 &
-    else
-        in_place_control "$@" >"$out" 2>&1
     fi
+    local t0=$SECONDS
+    if ! baseline "$@" >"$work/$place" 2>&1; then
+        echo $((SECONDS - t0)) >"$work/$place.secs"
+        running+=("$place")
+        print_finished
+        return
+    fi
+    if [[ $2 == *.go ]]; then
+        while [ "$(jobs -rp | wc -l)" -ge "$jobs_max" ]; do
+            print_finished
+            sleep 0.2
+        done
+        timed overlay_control "$@" &
+        running+=("$place")
+    else
+        wait
+        running+=("$place")
+        timed in_place_control "$@"
+        print_finished
+    fi
+}
+
+# timed <function> <args> runs a control, writing its outcome and the seconds
+# it took.
+timed() {
+    local t0=$SECONDS
+    "$@" >"$work/$place" 2>&1
+    echo $((SECONDS - t0)) >"$work/$place.secs"
+}
+
+# print_finished prints a line for each running control that has finished.
+print_finished() {
+    local p line still=()
+    for p in ${running[@]+"${running[@]}"}; do
+        if [ ! -f "$work/$p.secs" ]; then
+            still+=("$p")
+            continue
+        fi
+        finished=$((finished + 1))
+        if [ ! -s "$work/$p" ]; then
+            echo "BROKEN control $p: it wrote no outcome" >"$work/$p"
+        fi
+        while IFS= read -r line; do
+            progress "$(colored "${line%% *}")" "${line#* }  ${c_dim}$(cat "$work/$p.secs")s${c_off}"
+        done <"$work/$p"
+    done
+    running=(${still[@]+"${still[@]}"})
+}
+
+# progress <kind> <text> prints a line with the count of finished controls
+# and the time since the start.
+progress() {
+    local secs=$((SECONDS - start))
+    printf '%s%*d/%d  %d:%02d%s  %-12s  %s\n' "$c_dim" "${#total}" "$finished" "$total" \
+        $((secs / 60)) $((secs % 60)) "$c_off" "$1" "$2"
+}
+
+colored() {
+    case $1 in
+    caught) printf '%s%-12s%s' "$c_green" "$1" "$c_off" ;;
+    MISSED) printf '%s%-12s%s' "$c_red" "$1" "$c_off" ;;
+    *) printf '%s%-12s%s' "$c_yellow" "$1" "$c_off" ;;
+    esac
 }
 
 # A command that fails on the unmodified tree would catch every bug, so each
@@ -108,6 +177,20 @@ seed() {
     fi
 }
 
+# check <name> <log> <command> runs the command that must fail. A test that
+# times out also fails, but proves nothing about the bug.
+check() {
+    local name="$1" log="$2"
+    shift 2
+    if "$@" >"$log" 2>&1; then
+        echo "MISSED $name: the check passed with the bug seeded"
+    elif grep -q 'test timed out after' "$log"; then
+        echo "INCONCLUSIVE $name: the check timed out, so it proves nothing"
+    else
+        echo "caught $name"
+    fi
+}
+
 overlay_control() {
     local name="$1" file="$2" subst="$3"
     shift 3
@@ -119,10 +202,8 @@ overlay_control() {
     export GOFLAGS="${GOFLAGS:+$GOFLAGS }-overlay=$dir/overlay.json"
     if ! go test -tags leanmodel -c -o /dev/null "./$(dirname "$file")" >/dev/null 2>&1; then
         echo "BROKEN $name: the code doesn't compile with the bug, so the compiler catches it, not the check"
-    elif "$@" >/dev/null 2>&1; then
-        echo "MISSED $name: the check passed with the bug seeded"
     else
-        echo "caught $name"
+        check "$name" "$dir/log" "$@"
     fi
 }
 
@@ -138,10 +219,8 @@ in_place_control() {
     cp "$seeded" "$file"
     if [[ $file == proof/* ]] && ! (cd proof && lake build "$module" >/dev/null 2>&1); then
         echo "BROKEN $name: $module doesn't build with the bug, so lake build catches it, not a theorem"
-    elif "$@" >/dev/null 2>&1; then
-        echo "MISSED $name: the check passed with the bug seeded"
     else
-        echo "caught $name"
+        check "$name" "$seeded.log" "$@"
     fi
     restore_pending
     # verify.sh builds txbypassmodel too, so a bug seeded in proof/ stays in
@@ -169,6 +248,8 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'kill $(jobs -p) 2>/dev/null; wait; cleanup; exit 130' INT TERM
+
+controls() {
 
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
 # is a plausible slip in internal/handle/handle.go. The proofs hold for any
@@ -322,14 +403,38 @@ control "the port's scan reads on after two edges differ" proof/Txbypass/Handle/
     's/\| none => \(none, r\.2\)/| none => g.walkEdges mv k W v es (g.measure_edge h).2 s r.2/' \
     ./proof/verify.sh
 
+}
+
+# Count the controls this run takes, so that each line can say how far it is.
+counting=true
+controls
+total=$ran
+if [ "$total" -eq 0 ]; then
+    echo "no control ran in shard $shard" >&2
+    exit 2
+fi
+place=0 ran=0 counting=false
+controls
+while [ ${#running[@]} -gt 0 ]; do
+    print_finished
+    sleep 0.2
+done
 wait
-failed=0
+
+echo
+echo "== $total controls, in file order (shard $shard)"
+missed=0
 for ((p = 1; p <= place; p++)); do
     [ -f "$work/$p" ] || continue
-    cat "$work/$p"
-    if [ ! -s "$work/$p" ] || grep -qv '^caught ' "$work/$p"; then
-        failed=1
+    while IFS= read -r line; do
+        printf '%s  %s\n' "$(colored "${line%% *}")" "${line#* }"
+    done <"$work/$p"
+    if grep -qv '^caught ' "$work/$p"; then
+        missed=$((missed + 1))
     fi
 done
-echo "ran $ran of $place controls (shard $shard)"
-exit $failed
+if [ "$missed" -ne 0 ]; then
+    echo "$missed of $total controls not caught"
+    exit 1
+fi
+echo "all $total controls caught"
