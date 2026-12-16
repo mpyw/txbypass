@@ -109,16 +109,14 @@ func set(m map[ssa.Value]bool, v ssa.Value, in bool) map[ssa.Value]bool {
 	if m[v] == in {
 		return m
 	}
-	m = maps.Clone(m)
-	if m == nil {
-		m = make(map[ssa.Value]bool)
-	}
+	c := make(map[ssa.Value]bool, len(m)+1)
+	maps.Copy(c, m)
 	if in {
-		m[v] = true
+		c[v] = true
 	} else {
-		delete(m, v)
+		delete(c, v)
 	}
-	return m
+	return c
 }
 
 // failed is s after a check that sees v set: the paths where v holds the
