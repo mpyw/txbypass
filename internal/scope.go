@@ -514,12 +514,9 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[scopePlace]boo
 				return !ok || st.Addr != ref
 			})
 		case *ssa.Store:
-			if ref.Val != v {
-				break
-			}
-			if addr, ok := scopeVariable(ref.Addr); ok {
+			if addr, ok := scopeVariable(ref.Addr); ok && ref.Val == v {
 				b, o = c.scopeVarBound(s, addr, seen)
-			} else if f, ok := scopeField(ref.Addr); ok {
+			} else if f, ok := scopeField(ref.Addr); ok && ref.Val == v {
 				b, o = c.scopeFieldBound(s, f.X, f.Field, seen)
 			}
 		}

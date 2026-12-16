@@ -147,3 +147,27 @@ func FieldOfParameter(db *sql.DB, h *managerHolder) error {
 	}
 	return tx.Commit()
 }
+
+// Not reported: the field written twice, and both fields of a copy read,
+// the one that holds the repository given the transaction.
+func FieldWrittenTwice(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	m := &Manager{DB: db}
+	var h managerHolder
+	h.m = m
+	h.m = m
+	if (managerPService{m: m}).m2 != nil {
+		return nil
+	}
+	if err := h.m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	if err := (managerPService{m: m}).m.CreateWithTx(tx, "b"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
