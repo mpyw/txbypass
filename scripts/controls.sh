@@ -354,9 +354,6 @@ control "Go: a check drops the paths only where err holds the begin's error on e
 control "Go: a check that sees the begin's error on every closed path leaves the point closed" internal/region/region.go \
     's/case s\.status == closed && s\.closedAll\[v\]:/case false:/' \
     "${solvediff[@]}"
-control "Go: a store leaves err holding the begin's error" internal/region/region.go \
-    's/(case \*ssa\.Store:\n\t\treturn )s\.with\(r\.key\(instr\.Addr\), r\.key\(instr\.Val\)\)/${1}s/' \
-    "${solvediff[@]}"
 control "Go: the blocks after the entry start closed" internal/region/region.go \
     's/r\.entry\[b\] = state\{status: dead\}/r.entry[b] = state{status: closed}/' \
     "${solvediff[@]}"
@@ -638,6 +635,9 @@ control "Go: an end in a range-over-func body ends the transaction after the loo
     "${analyzerdiff[@]}"
 control "Go: a deferred call ends the transaction where it is written" internal/txcloser/closer.go \
     's/if _, ok := instr\.\(\*ssa\.Defer\); ok \{/if _, ok := instr.(*ssa.Defer); ok \&\& false {/' \
+    "${analyzerdiff[@]}"
+control "Go: a store leaves err holding the begin's error" internal/region/region.go \
+    's/(case \*ssa\.Store:\n\t\treturn )s\.with\(r\.key\(instr\.Addr\), r\.key\(instr\.Val\)\)/${1}s/' \
     "${analyzerdiff[@]}"
 control "Go: the region reads the begin's error only as the value itself, not through a variable in memory" internal/region/region.go \
     's/(case \*ssa\.UnOp:\n\t\tif instr\.Op == token\.MUL) \{/$1 \&\& false {/' \
