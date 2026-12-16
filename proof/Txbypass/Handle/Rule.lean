@@ -6,6 +6,9 @@ import Txbypass.Handle.Model
 `Graph.ofF` is `(*Paths).of` (`internal/handle/handle.go:157`) and
 `Graph.samePhi` is `(*Paths).samePhi` (`:487`), for a graph of `Node`s. They
 read no memory: `walk.phis`, `walk.leans` and `walk.low` are in `Walk.lean`.
+Field selection uses immutable lists here. Go grows the slice while
+returning from a chain of selections and clips it at the phi caches
+before another selection can share it (#267).
 The walk without them is this rule (`Graph.walk_none`).
 What stays is `walk.on`, the φ-nodes and variables still on the way,
 which is `way` here, innermost first. Its depth in Go is the number of values
