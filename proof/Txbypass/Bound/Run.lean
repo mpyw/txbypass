@@ -27,7 +27,12 @@ A store into a field of `obj` builds it, and is no use. A call given the
 transaction runs in it: the model takes it to change no place and to return
 nothing built on `obj` (`WithTx` returns a value bound to the transaction).
 That is a hypothesis about the callee, as the tables of `internal/txcall`
-are.
+are. It holds of what the receiver's fields hold too: `svc.Run(tx)`, with
+`svc.m` holding `obj`, runs in the transaction as `m.CreateWithTx(tx)` does
+(`Mach.Holds`, #258).
+
+A struct value (`agg`) is a copy of the fields of the place it was loaded
+from (`copy`). A store of one writes each field of the place stored to.
 
 This file does not read `Walk.lean`.
 -/
@@ -50,12 +55,13 @@ def Loc.inObj : Loc → Bool
   | .fld l _ => l.inObj
   | .objf _ => true
 
-/-- What a value or a place holds. -/
+/-- What a value or a place holds. `agg fs` is a struct value, with `fs i`
+its field `i` (#258). -/
 inductive Val where
   | obj
   | ptr (l : Loc)
+  | agg (fs : Nat → Val)
   | junk
-  deriving DecidableEq, Repr
 
 /-- What a run knows at a point. -/
 structure Mach where
@@ -70,11 +76,22 @@ def Mach.set (m : Mach) (x : Nat) (w : Val) : Mach := { m with reg := fun y => i
 
 def Mach.put (m : Mach) (l : Loc) (w : Val) : Mach := { m with mem := fun k => if k = l then w else m.mem k }
 
+/-- A struct value stored to `l`: each field of `l` gets the value's field. -/
+def Mach.putFields (m : Mach) (l : Loc) (fs : Nat → Val) : Mach :=
+  { m with mem := fun k => match k with
+    | .fld l' i => if l' = l then fs i else m.mem k
+    | _ => m.mem k }
+
+/-- A store of `w` to `l`. -/
+def Mach.write (m : Mach) (l : Loc) : Val → Mach
+  | .agg fs => m.putFields l fs
+  | w => m.put l w
+
 /-- The address of field `i` of what `w` points to. -/
 def fieldOf : Val → Nat → Val
   | .obj, i => .ptr (.objf i)
   | .ptr l, i => .ptr (.fld l i)
-  | .junk, _ => .junk
+  | _, _ => .junk
 
 /-- One step: instruction `ins`, with `c` choosing the operand that `other`
 copies. -/
@@ -82,13 +99,19 @@ def Mach.exec1 (m : Mach) (ins : Instr) (c : Nat) : Mach :=
   match ins with
   | .field x f i => m.set f (fieldOf (m.reg x) i)
   | .store a x => match m.reg a with
-    | .ptr l => m.put l (m.reg x)
+    | .ptr l => m.write l (m.reg x)
     | _ => m
   | .load a x => m.set x (match m.reg a with
     | .ptr l => m.mem l
     | _ => .junk)
   | .alloc a => m.set a (.ptr (.cell a))
   | .close bs => bs.foldl (fun m p => m.set p.2 (m.reg p.1)) m
+  | .copy a x => m.set x (match m.reg a with
+    | .ptr l => .agg fun i => m.mem (.fld l i)
+    | _ => .junk)
+  | .ext x f i => m.set f (match m.reg x with
+    | .agg fs => fs i
+    | _ => .junk)
   | .other d ops => m.set d (match ops[c]? with
     | some y => m.reg y
     | none => .junk)
@@ -100,19 +123,29 @@ choice. -/
 def Graph.exec (g : Graph) (v : Nat) (t : List (Nat × Nat)) : Mach :=
   t.foldl (fun m s => m.exec1 (g.instrs.getD s.1 default) s.2) (g.init v)
 
-/-- `w` leads to `obj`: it is `obj`, points into it, or points to a place
-that leads to it. -/
+/-- `w` leads to `obj`: it is `obj`, points into it, points to a place, or
+a field of one, that leads to it, or is a struct with a field that does. -/
 inductive Mach.Reaches (m : Mach) : Val → Prop where
   | obj : m.Reaches .obj
   | inObj {l : Loc} : l.inObj = true → m.Reaches (.ptr l)
   | deref {l : Loc} : m.Reaches (m.mem l) → m.Reaches (.ptr l)
+  | fld {l : Loc} {i : Nat} : m.Reaches (m.mem (.fld l i)) → m.Reaches (.ptr l)
+  | agg {fs : Nat → Val} {i : Nat} : m.Reaches (fs i) → m.Reaches (.agg fs)
+
+/-- `w` is `obj`, or a struct, or a pointer to one, with a field that holds
+`obj`: the receiver of a call given the transaction, as `m` in
+`m.CreateWithTx(tx)` and `svc` in `svc.Run(tx)` (#258). -/
+def Mach.Holds (m : Mach) (w : Val) : Prop :=
+  w = .obj ∨ (∃ l i, w = .ptr l ∧ m.mem (.fld l i) = .obj) ∨ ∃ fs i, w = .agg fs ∧ fs i = .obj
 
 /-- Instruction `ins` uses `obj` when it runs at a point where the run knows
 `m`. -/
 def Graph.Uses (g : Graph) (m : Mach) : Instr → Prop
   | .load a _ => m.reg a = .obj ∨ ∃ l, m.reg a = .ptr l ∧ l.inObj = true
+  | .copy a _ => m.reg a = .obj ∨ ∃ l, m.reg a = .ptr l ∧ l.inObj = true
   | .call fn args => (∃ y ∈ fn :: args, m.Reaches (m.reg y)) ∧
-      ¬ (args.head?.map m.reg = some .obj ∧ args.tail.any (fun y => decide (y ∈ g.txs)) = true)
+      ¬ ((∃ r, args.head? = some r ∧ m.Holds (m.reg r)) ∧
+        args.tail.any (fun y => decide (y ∈ g.txs)) = true)
   | _ => False
 
 end Txbypass.Bound

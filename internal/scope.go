@@ -478,29 +478,34 @@ func scopeLiteralOf(e ast.Expr, stack []ast.Node) (ast.Expr, bool) {
 	return lit, true
 }
 
-// scopeValueBound reports whether every use of v, or of a variable it is
-// kept in, is a call given the transaction, as q in q.WithTx(tx), and one
-// is. Any other use runs on what v was built from: m.Exists(name) on
-// m := &Manager{DB: db} uses db, whatever m.CreateWithTx(tx, name) does.
+// scopeValueBound reports whether every use of v, or of a variable or a
+// field of a struct variable it is kept in, is a call given the
+// transaction, as q in q.WithTx(tx) or svc in svc.Run(tx), and one is.
+// Any other use runs on what v was built from: m.Exists(name) on m :=
+// &Manager{DB: db} uses db, whatever m.CreateWithTx(tx, name) does.
 func (c *checker) scopeValueBound(s txScope, v ssa.Value) bool {
-	bound, only := c.scopeOnlyBound(s, v, make(map[ssa.Value]bool))
+	bound, only := c.scopeOnlyBound(s, v, make(map[scopePlace]bool))
 	return bound && only
 }
 
-// scopeOnlyBound is scopeValueBound, with the variables already read. It
+// scopePlace is a place the bound-value walk reads: a variable, with field
+// -1, or a field of a struct variable (#258).
+type scopePlace struct {
+	addr  ssa.Value
+	field int
+}
+
+// scopeOnlyBound is scopeValueBound, with the places already read. It
 // reports whether a use of v is a call given the transaction, and whether
 // every use is one, or builds v.
-func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool) (bound, only bool) {
+func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[scopePlace]bool) (bound, only bool) {
 	for _, ref := range *v.Referrers() {
 		b, o := false, false
 		switch ref := ref.(type) {
 		case *ssa.DebugRef:
 			o = true
 		case ssa.CallInstruction:
-			args := ref.Common().Args
-			b = len(args) > 0 && args[0] == v && slices.ContainsFunc(args[1:], func(arg ssa.Value) bool {
-				return slices.ContainsFunc(s.txs, c.paths.Of(arg).Within)
-			})
+			b = c.scopeGivenTx(s, ref, v)
 			o = b
 		case *ssa.FieldAddr:
 			// A field written as v is built, as &Manager{DB: db} does.
@@ -509,8 +514,13 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool
 				return !ok || st.Addr != ref
 			})
 		case *ssa.Store:
-			if addr, ok := scopeVariable(ref.Addr); ok && ref.Val == v {
+			if ref.Val != v {
+				break
+			}
+			if addr, ok := scopeVariable(ref.Addr); ok {
 				b, o = c.scopeVarBound(s, addr, seen)
+			} else if f, ok := scopeField(ref.Addr); ok {
+				b, o = c.scopeFieldBound(s, f.X, f.Field, seen)
 			}
 		}
 		if !o {
@@ -521,15 +531,25 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool
 	return bound, true
 }
 
+// scopeGivenTx reports whether call is given the transaction, with v its
+// receiver: args[0] is v, and a later argument is the transaction. The
+// callee is trusted to run in it, on v and on what v's fields hold.
+func (c *checker) scopeGivenTx(s txScope, call ssa.CallInstruction, v ssa.Value) bool {
+	args := call.Common().Args
+	return len(args) > 0 && args[0] == v && slices.ContainsFunc(args[1:], func(arg ssa.Value) bool {
+		return slices.ContainsFunc(s.txs, c.paths.Of(arg).Within)
+	})
+}
+
 // scopeVarBound is scopeOnlyBound for a variable that v is kept in, read
 // through its loads, and through the free variable of each literal that
 // captures it. A pointer copied back and forth between two variables leads
 // back to one.
-func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[ssa.Value]bool) (bound, only bool) {
-	if seen[addr] {
+func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[scopePlace]bool) (bound, only bool) {
+	if seen[scopePlace{addr, -1}] {
 		return false, true
 	}
-	seen[addr] = true
+	seen[scopePlace{addr, -1}] = true
 	for _, use := range *addr.Referrers() {
 		b, o := false, false
 		switch use := use.(type) {
@@ -542,6 +562,109 @@ func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[ssa.Value]bo
 			// A store into the variable. A store of its address puts another
 			// name of it in memory, as p := &m does with p captured (#251).
 			o = use.Val != addr
+		case *ssa.DebugRef:
+			o = true
+		}
+		if !o {
+			return false, false
+		}
+		bound = bound || b
+	}
+	return bound, true
+}
+
+// scopeField is the field that a store to addr writes, when it is a field
+// of a struct variable of the function, as h.m in h.m = m, or of a literal,
+// as Service{m: m}. The walk reads every name of the field from the
+// variable's referrers. A field of anything else can be read anywhere.
+func scopeField(addr ssa.Value) (*ssa.FieldAddr, bool) {
+	f, ok := addr.(*ssa.FieldAddr)
+	if !ok {
+		return nil, false
+	}
+	_, ok = f.X.(*ssa.Alloc)
+	return f, ok
+}
+
+// scopeFieldBound is scopeOnlyBound for field i of the struct variable st
+// that v is kept in (#258). Each address of the field is read as a variable
+// is. The whole struct passes only as the receiver of a call given the
+// transaction, as svc.Run(tx), and a copy of it the same way, or through
+// the field. Any other field holds no v.
+func (c *checker) scopeFieldBound(s txScope, st ssa.Value, i int, seen map[scopePlace]bool) (bound, only bool) {
+	if seen[scopePlace{st, i}] {
+		return false, true
+	}
+	seen[scopePlace{st, i}] = true
+	for _, use := range *st.Referrers() {
+		b, o := false, false
+		switch use := use.(type) {
+		case *ssa.FieldAddr:
+			o = true
+			if use.Field == i {
+				b, o = c.scopeFieldAddrBound(s, use, seen)
+			}
+		case *ssa.UnOp:
+			b, o = c.scopeCopyBound(s, use, i, seen)
+		case ssa.CallInstruction:
+			b = c.scopeGivenTx(s, use, st)
+			o = b
+		case *ssa.Store:
+			// The whole struct written. A store of its address puts another
+			// name of it in memory.
+			o = use.Addr == st && use.Val != st
+		case *ssa.DebugRef:
+			o = true
+		}
+		if !o {
+			return false, false
+		}
+		bound = bound || b
+	}
+	return bound, true
+}
+
+// scopeFieldAddrBound is scopeVarBound for an address of the field that v
+// is kept in. No literal captures a field.
+func (c *checker) scopeFieldAddrBound(s txScope, f *ssa.FieldAddr, seen map[scopePlace]bool) (bound, only bool) {
+	for _, use := range *f.Referrers() {
+		b, o := false, false
+		switch use := use.(type) {
+		case *ssa.UnOp:
+			b, o = c.scopeOnlyBound(s, use, seen)
+		case *ssa.Store:
+			o = use.Val != f
+		case *ssa.DebugRef:
+			o = true
+		}
+		if !o {
+			return false, false
+		}
+		bound = bound || b
+	}
+	return bound, true
+}
+
+// scopeCopyBound is scopeOnlyBound for a copy of the struct whose field i v
+// is kept in, as svc in svc.Run(tx) with a value receiver.
+func (c *checker) scopeCopyBound(s txScope, x ssa.Value, i int, seen map[scopePlace]bool) (bound, only bool) {
+	for _, use := range *x.Referrers() {
+		b, o := false, false
+		switch use := use.(type) {
+		case *ssa.Field:
+			o = true
+			if use.Field == i {
+				b, o = c.scopeOnlyBound(s, use, seen)
+			}
+		case ssa.CallInstruction:
+			b = c.scopeGivenTx(s, use, x)
+			o = b
+		case *ssa.Store:
+			// The copy kept in a struct variable, as svc := Service{m: m}
+			// is when svc.m is read.
+			if _, ok := use.Addr.(*ssa.Alloc); ok && use.Val == x {
+				b, o = c.scopeFieldBound(s, use.Addr, i, seen)
+			}
 		case *ssa.DebugRef:
 			o = true
 		}

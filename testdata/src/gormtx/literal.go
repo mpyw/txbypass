@@ -209,3 +209,26 @@ func ConnPoolSwapBegin(base *gorm.DB, u *User) error {
 	base.Create(u)
 	return tx.Commit().Error
 }
+
+// ===== Repositories kept in the fields of a service (#258) =====
+
+type fieldRepo struct{ db *gorm.DB }
+
+func (r *fieldRepo) CreateWithTx(tx *gorm.DB, v any) error { return tx.Create(v).Error }
+
+type fieldService struct{ users, orders *fieldRepo }
+
+func (s *fieldService) Place(tx *gorm.DB) error {
+	if err := s.users.CreateWithTx(tx, 1); err != nil {
+		return err
+	}
+	return s.orders.CreateWithTx(tx, 2)
+}
+
+// Not reported: the service is only given the transaction.
+func ServiceOfRepositories(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		svc := &fieldService{users: &fieldRepo{db: db}, orders: &fieldRepo{db: db}}
+		return svc.Place(tx)
+	})
+}
