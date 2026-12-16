@@ -254,6 +254,12 @@ controls() {
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
 # is a plausible slip in internal/handle/handle.go. A theorem about the rule
 # is false of a rule with a bug.
+control "a stale load accepts a new definition of its root (#257)" proof/Txbypass/Handle/Load.lean \
+    's/!s\.between\.contains \(\.define v\) && //' \
+    ./proof/verify.sh
+control "settle forgets a load that came back through a loop" proof/Txbypass/Handle/Load.lean \
+    's/then s :: b x else b x/then b x else b x/' \
+    ./proof/verify.sh
 control "a field selection forgets its field" proof/Txbypass/Handle/Rule.lean \
     's/\| \.field x i => \(g\.ofF var f way \(var\.across near\) x\)\.with i/| .field x i => g.ofF var f way (var.across near) x/' \
     ./proof/verify.sh
@@ -261,10 +267,10 @@ control "two edges that differ do not end the loop of samePhi" proof/Txbypass/Ha
     's/if p = q then some \(some q, s\.2\) else none/some (some q, s.2)/' \
     ./proof/verify.sh
 control "an edge comes back to a φ-node that is not on the way" proof/Txbypass/Handle/Rule.lean \
-    's/ && decide \(q\.base ∈ near\)//' \
+    's/(\| _ => g\.isPhiOrVar q\.base && q\.fields\.isEmpty) && decide \(q\.base ∈ near\)/$1/' \
     ./proof/verify.sh
 control "an edge that selects a field comes back too" proof/Txbypass/Handle/Rule.lean \
-    's/g\.isPhi q\.base && q\.fields\.isEmpty && decide/g.isPhi q.base \&\& decide/' \
+    's/\| _ => g\.isPhiOrVar q\.base && q\.fields\.isEmpty && decide/| _ => g.isPhiOrVar q.base \&\& decide/' \
     ./proof/verify.sh
 control "a φ-node whose every edge comes back is the innermost φ-node it comes back to" proof/Txbypass/Handle/Rule.lean \
     's/way\.idxOf b\.base < way\.idxOf q\.base/way.idxOf q.base < way.idxOf b.base/' \
@@ -278,6 +284,9 @@ control "the rule of #97 is the rule that fixed it" proof/Txbypass/Handle/Rule.l
 control "the rule of #113 is the rule that fixed it" proof/Txbypass/Handle/Rule.lean \
     's/var == \.noBack \|\| //' \
     ./proof/verify.sh
+control "an edge back to a variable on the way does not come back, as before #237" proof/Txbypass/Handle/Rule.lean \
+    's/\| _ => g\.isPhiOrVar q\.base/| _ => g.isPhi q.base/' \
+    ./proof/verify.sh
 control "an edge comes back to a φ-node on the way across a field, as before #236" proof/Txbypass/Handle/Rule.lean \
     's/if var = \.acrossField then near else \[\]/near/' \
     ./proof/verify.sh
@@ -290,9 +299,6 @@ control "a run that selects a field gives no field" proof/Txbypass/Handle/Run.le
 # The checks of Graph.wf and Graph.exact, in proof/Txbypass/Handle/Model.lean.
 control "well-formedness lets a field be selected inside a loop" proof/Txbypass/Handle/Model.lean \
     's/\| \.field _ _ => g\.acyclicAt v/| .field _ _ => true/' \
-    ./proof/verify.sh
-control "well-formedness lets a variable be read back through a φ-node" proof/Txbypass/Handle/Model.lean \
-    's/\| \.var _ => g\.acyclicAt v/| .var _ => true/' \
     ./proof/verify.sh
 control "well-formedness lets a copy read a value defined after it" proof/Txbypass/Handle/Model.lean \
     's/\| \.copy x => decide \(x < v\)/| .copy x => decide (x ≤ v)/' \
@@ -397,8 +403,11 @@ control "a value put on the way keeps the low of the values before it" internal/
 control "a value that leans does not pass its lean to the value below it" internal/handle/handle.go \
     's/\tif !own \{\n\t\tlow = min\(low, lean\)\n\t\}\n//' \
     "${walkdiff[@]}"
+control "Go: only a phi can close a loop, as before #237" internal/handle/handle.go \
+    's/if d, on := w\.on\[q\.base\]; on && q\.Depth\(\) == 0 \{\n\s*w\.holds = w\.holds\.note\(d, w\.from\)\n\s*if d > w\.from \{/if phi, ok := q.base.(*ssa.Phi); ok \&\& q.Depth() == 0 {\n d, on := w.on[phi]\n if on { w.holds = w.holds.note(d, w.from) }\n if on \&\& d > w.from {/' \
+    go test -count=1 -run '^TestAnalyzer$' .
 control "Go: an edge comes back to a φ-node on the way across a field, as before #236" internal/handle/handle.go \
-    's/on && d > w\.from \{/on {/' \
+    's/if d > w\.from \{/if true {/' \
     "${walkdiff[@]}"
 control "Go: a leaning answer is reused whatever span of from it holds for" internal/handle/handle.go \
     's/ \|\| !l\.holds\.has\(w\.from\) \{/ {/' \
@@ -672,6 +681,12 @@ control "Go: a path within another compares the number of its fields, not the fi
     "${oracle[@]}"
 control "Go: a repository kept in a field of a struct variable is used, as before #258" internal/scope.go \
     's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
+    "${oracle[@]}"
+control "Go: a load of a variable with one store is the value stored, though the store does not dominate it, as before #257" internal/handle/stale.go \
+    's/if ps\.fixed\(s, p\.base\) \{/if true {/' \
+    "${oracle[@]}"
+control "Go: a variable a stale load's value is read from counts as fixed though it is written between the store and the load" internal/handle/stale.go \
+    's/return !slices\.ContainsFunc\(set\.whole, on\)/return true || !slices.ContainsFunc(set.whole, on)/' \
     "${oracle[@]}"
 }
 

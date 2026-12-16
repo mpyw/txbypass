@@ -67,15 +67,9 @@ var oracleCeilings = map[string]struct {
 	why   string
 	count int
 }{
-	// A load of q, a variable with one store in a loop, is read as that
-	// store's value, though it may hold an earlier iteration's.
-	"false q": {"#257", 37},
-	// q is stored a φ-node that may read q back, so a value that loads it
-	// is a root of its own.
-	"missed q": {"#237", 1},
 	// A variable a literal captures and that is written more than once is
 	// a root of its own (design/rules.md, "Handles").
-	"missed captured": {"by design: a variable in memory written twice", 139},
+	"missed captured": {"by design: a variable in memory written twice", 140},
 	// The analyzer reads the paths of the graph, and some no run takes: a
 	// check of err that contradicts one before it, or a helper that never
 	// returns, as one of a ring that calls itself whatever cond() says.
@@ -160,13 +154,12 @@ var oracleShapes = []string{
 
 // oracleGen writes one function of a kind the differential test leaves out.
 type oracleGen struct {
-	rng  *rand.Rand
-	out  strings.Builder
-	line int
-	f    *oracleFunc
-	// q is whether the function has q, and stored whether a store to q is
-	// written yet.
-	q, stored bool
+	rng    *rand.Rand
+	out    strings.Builder
+	line   int
+	f      *oracleFunc
+	q      bool
+	stores int // Number of assignments to q in the generated source.
 }
 
 func (o *oracleGen) write(depth int, s string) {
@@ -190,7 +183,7 @@ func (o *oracleGen) node(vars []string) string {
 }
 
 func (o *oracleGen) vars() []string {
-	if o.q && o.stored {
+	if o.q && o.stores > 0 {
 		return []string{"n", "m", "c", "q"}
 	}
 	return []string{"n", "m", "c"}
@@ -242,13 +235,13 @@ func (o *oracleGen) nodes(depth int, budget *int) {
 			o.write(depth+1, "}")
 			o.write(depth+1, "q = x")
 			o.write(depth, "}")
-			o.stored = true
+			o.stores++
 		case k < 15 && o.q && depth > 0:
 			// The shape of #257: q is stored one value in a loop.
 			o.write(depth, "if cond() {")
 			o.write(depth+1, "q = "+o.node(o.vars()))
 			o.write(depth, "}")
-			o.stored = true
+			o.stores++
 		default:
 			o.use(depth)
 		}
@@ -292,7 +285,7 @@ func oracleNodes(rng *rand.Rand, name string, line int) *oracleFunc {
 			o.write(2, "if cond() {")
 			o.write(3, "q = "+x)
 			o.write(2, "}")
-			o.stored = true
+			o.stores++
 			o.site("q.db", 2, 0, false)
 			o.write(2, `q.db.Exec("")`)
 		}
@@ -306,18 +299,16 @@ func oracleNodes(rng *rand.Rand, name string, line int) *oracleFunc {
 	o.write(0, "_, _ = n, m")
 	o.out.WriteString("}\n")
 	f.src = o.out.String()
-	// A use through q counts against the bugs of q. Any other in a
-	// function where a literal captures n and m, which are written more
-	// than once, is by design.
+	// A captured q has the same exception as n and m only when
+	// the generator wrote more than one assignment to it.
 	for i, s := range f.sites {
 		l := strings.Split(f.src, "\n")[s.line-line-1]
-		switch {
-		case strings.HasPrefix(l[s.col-1:], "q"):
-			f.sites[i].tag = "q"
-		case f.shapes["closure"]:
+		if strings.HasPrefix(l[s.col-1:], "q") {
+			if o.stores > 1 {
+				f.sites[i].tag = "captured"
+			}
+		} else if f.shapes["closure"] {
 			f.sites[i].tag = "captured"
-		case o.q:
-			f.sites[i].tag = "q"
 		}
 	}
 	return f

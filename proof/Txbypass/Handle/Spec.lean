@@ -15,7 +15,7 @@ def Spec (g : Graph) (f : Nat) (W N : List Nat) (v : Nat) : Prop :=
   (∀ x : Path, (∀ r gs, r ∉ W → Run g W v r gs → r = x.base ∧ gs = x.fields) →
       (∃ r gs, r ∉ W ∧ Run g W v r gs) → g.ofF .real f W N v = x) ∧
   ((¬ ∃ r gs, r ∉ W ∧ Run g W v r gs) → (∃ r gs, Run g W v r gs) →
-      ∃ q ∈ N, g.isPhi q = true ∧ g.ofF .real f W N v = ⟨q, []⟩ ∧ Run g W v q [] ∧
+      ∃ q ∈ N, g.isPhiOrVar q = true ∧ g.ofF .real f W N v = ⟨q, []⟩ ∧ Run g W v q [] ∧
         ∀ q' gs', Run g W v q' gs' → W.idxOf q' ≤ W.idxOf q)
 
 theorem Run.root_inv {g : Graph} {W : List Nat} {v r : Nat} {gs : List Nat}
@@ -56,19 +56,16 @@ theorem Run.field_iff {g : Graph} {W : List Nat} {v x i r : Nat} {gs : List Nat}
   · rintro ⟨gs0, h, rfl⟩
     exact .field hv hn h
 
-theorem Run.var_iff {g : Graph} (hf : g.fieldFree = true) (hvf : g.varFree = true)
+theorem Run.var_iff {g : Graph} (hf : g.fieldFree = true)
     {W : List Nat} {v x r : Nat} {gs : List Nat}
     (hn : g.node v = .var x) (hv : v ∉ W) :
-    Run g W v r gs ↔ Run g (v :: W) x r gs := by
-  have hnv : ∀ gs, ¬ Run g (v :: W) x v gs := fun gs h =>
-    Graph.varFree_spec hvf hn ⟨x, by simp [Graph.succs, hn, Node.ops], h.reach⟩
+    Run g W v r gs ↔ Run g (v :: W) x r gs ∧ r ≠ v := by
   constructor
   · intro h
-    obtain ⟨y, hy, h1, _⟩ := Run.collapse hf hv (.inr ⟨x, hn⟩) h
+    obtain ⟨y, hy, h1, h2⟩ := Run.collapse hf hv (.inr ⟨x, hn⟩) h
     simp [Graph.succs, hn, Node.ops] at hy; subst hy
-    exact h1
-  · intro h
-    have hr : r ≠ v := by rintro rfl; exact hnv gs h
+    exact ⟨h1, h2⟩
+  · rintro ⟨h, hr⟩
     exact .var hv hn (Run.mono h hr)
 
 theorem Run.phi_iff {g : Graph} (hf : g.fieldFree = true)

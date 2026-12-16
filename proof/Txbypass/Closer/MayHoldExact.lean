@@ -256,7 +256,7 @@ theorem ofF_two_begins {g : Graph} {v b1 b2 : Nat} {es : List Nat}
       have k2 := each _ (List.mem_map_of_mem h2)
       rw [ofF_root hr1] at k1
       rw [ofF_root hr2] at k2
-      simp [Variant.skipped, Graph.isPhi, hr1, hr2] at k1 k2
+      simp [Variant.skipped, Graph.isPhiOrVar, hr1, hr2] at k1 k2
       rw [k1] at k2
       simp at k2
       exact hne k2

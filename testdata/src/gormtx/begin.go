@@ -427,3 +427,156 @@ func FieldOfCarriedNested(c *Link, k int) {
 		return nil
 	})
 }
+
+// q has one store, and the load of q in the loop may see the store of an
+// earlier pass, when m was another link, or nil. q is not m.db on every
+// run, so it is not reported (issue #257).
+func StaleInLoop(c *Link, t bool) {
+	m := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := m.db.Begin()
+		if m == c {
+			q = m
+		}
+		q.db.Create(&User{})
+		tx.Commit()
+		m = m.next
+	}
+}
+
+// The same with a loaded handle: the begin reads n, which the outer loop
+// writes, so the q stored in an earlier pass may hold another link (#257).
+func StaleInLoopFromVar(c *Link, t bool) {
+	n := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		for i := 0; i < 2; i++ {
+			tx := n.next.db.Begin()
+			if n == c {
+				q = n.next
+			}
+			q.db.Create(&User{})
+			func() { _ = n }()
+			tx.Commit()
+		}
+		n = n.next
+	}
+}
+
+// Where the store comes first in the pass, the load sees this pass's m.
+func StoreBeforeLoadInLoop(c *Link, t bool) {
+	m := c
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := m.db.Begin()
+		q = m
+		q.db.Create(&User{}) // want `^q\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+		m = m.next
+	}
+}
+
+// Where the stored value is the same on every pass, an earlier pass's
+// store gives it too, and nil panics.
+func StaleInLoopFixed(open func() *Link, t bool) {
+	c := open()
+	var q *Link
+	defer func() { _ = q }()
+	for t {
+		tx := c.db.Begin()
+		if c != nil {
+			q = c
+		}
+		q.db.Create(&User{}) // want `^q\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}
+
+// A variable stored the phi of a branch in a loop, which reads the variable
+// back: q is db wherever it is used, and so is w (issue #237).
+func VarInLoop(db *gorm.DB, t bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var q *gorm.DB
+		defer func() { _ = q }() // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		for i := 0; i < 3; i++ {
+			var x *gorm.DB
+			if t {
+				x = q.Where("a") // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+			} else {
+				x = db // want `^db bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+			}
+			q = x // want `^x bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		}
+		w := db // want `^db bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		if t {
+			w = q // want `^q bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		}
+		return w.First(&User{}).Error // want `^w bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+	})
+}
+
+// The parameter has one value for the whole loop. If saved ever holds
+// a link, each iteration assigns the current link before the load.
+func SavedWithGuard(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			saved = b
+		}
+		if !enabled {
+			continue
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{}) // want `^saved\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}
+
+func SavedWithNilCheck(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			saved = b
+		}
+		if saved == nil {
+			continue
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{}) // want `^saved\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}
+
+// The load precedes the store in the very block the parameter guards.
+func SavedBeforeStore(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			tx := b.db.Begin()
+			saved.db.Create(&User{})
+			tx.Commit()
+			saved = b
+		}
+	}
+}
+
+// Some iterations skip the parameter test altogether.
+func SometimesGuarded(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for i, b := range all {
+		if i == 0 && enabled {
+			saved = b
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{})
+		tx.Commit()
+	}
+}

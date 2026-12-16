@@ -239,7 +239,7 @@ A handle is a root value and the fields selected from it. The root is what the S
 | The value | Is the handle of |
 | --- | --- |
 | A copy, as `d := db` | What it copies. The SSA form makes them one value |
-| A variable a function literal captures, written by one store | The value stored |
+| A variable a function literal captures, written by one store | The value stored, where the store comes first on every path to the load. This includes a store guarded solely by a boolean parameter tested on every path to the load. The parameter never changes, so either the store runs every time or the variable stays nil. Elsewhere, as a load before the store in a loop, the load may read an earlier pass's store, or nil: the value stored only when its handle is the same on every path from the store to the load, else a root of its own (issue #257) |
 | A variable in memory written by more than one store, or through a field, all in its own function | The variable itself, as `r` of `r := &Repo{db: db}`. A callback runs while it holds one value. A scope that writes it is below |
 | A variable written by a function literal that captures it, or whose address, or a field's, goes elsewhere | No handle: it is the same handle as nothing |
 | A variable whose address, or a field's, is given to a function of the module or a function value, as `r.Bind(tx)` | No handle. The function may store another handle there, in any package of the module. Outside module mode, only a function of the package counts |
@@ -248,7 +248,7 @@ A handle is a root value and the fields selected from it. The root is what the S
 | A method value, as `db.Create` | Its receiver |
 | A call of a method whose result has the receiver's type, as `db.WithContext(ctx)` | Its receiver, with three exceptions. A [begin](#begins), as gorm's `db.Begin()`, gives the transaction. `WithTx` gives queries bound to it: see [sqlc's `WithTx`](#sqlcs-withtx). A method that takes a value of the receiver's type binds a new value to it, as `repo.Using(tx)` does. So does one that takes a value with a method that ends a transaction |
 | A conversion, a conversion to an interface, or an assertion that panics when it fails | What it converts |
-| A phi whose edges all give one handle | That handle. An edge back to the phi, or to the phi of an outer loop, gives nothing, unless a field is selected on the way back to it (issue #236) |
+| A phi whose edges all give one handle | That handle. An edge back to the phi, to the phi of an outer loop, or to a variable still being read, gives nothing, unless a field is selected on the way back to it (issues #236, #237) |
 | A free variable of a literal | What the closure binds it to |
 | The address of a variable or a field, as the receiver of `r.db.Begin()` when `db` is held by value | The handle it holds |
 | Anything else | A root of its own |
