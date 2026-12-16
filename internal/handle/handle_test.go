@@ -55,21 +55,22 @@ func f(x *int) {
 // each of which may reassign q, as q = q.Where(…). Each branch joins in a
 // phi that leans on the phi of the loop, and Of reuses each answer once on a
 // way n deep. Checking that the way is the one an answer was read on must
-// take constant time, or Of takes time quadratic in n (issue #241). Four
-// times the branches must take less than eight times as long. The two sizes
+// take constant time, or Of takes time quadratic in n (issue #241). Eight
+// times the branches must take less than 24 times as long: linear gives 8,
+// quadratic 64, and caches alone have given more than 8 in CI. The two sizes
 // take turns, and each keeps its least time, so that load from other tests
 // slows both alike.
 func TestOfLinearInBranches(t *testing.T) {
 	const n = 2000
-	readSmall, readLarge := ofBranches(t, n), ofBranches(t, 4*n)
+	readSmall, readLarge := ofBranches(t, n), ofBranches(t, 8*n)
 	small, large := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
 	for range 10 {
 		small = min(small, readSmall())
 		large = min(large, readLarge())
 	}
-	t.Logf("%d branches: %v; %d branches: %v", n, small, 4*n, large)
-	if large > 8*small {
-		t.Errorf("Of takes %v on %d branches and %v on %d: more than linear", small, n, large, 4*n)
+	t.Logf("%d branches: %v; %d branches: %v", n, small, 8*n, large)
+	if large > 24*small {
+		t.Errorf("Of takes %v on %d branches and %v on %d: more than linear", small, n, large, 8*n)
 	}
 }
 
