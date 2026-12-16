@@ -466,6 +466,60 @@ control "the port takes a break or a goto for a return" proof/Txbypass/Region/Bo
     's/\| \.jump => var != \.jumpAsRet/| .jump => false/' \
     ./proof/verify.sh
 
+# The closer: rootEnds, solve and mayHold, in internal/txcloser/closer.go.
+# TestRootEndsAgreesWithLean asks generated helpers about their keys in a
+# random order, and holds each answer, order and settled to the Lean port in
+# proof/Txbypass/Closer/Solve.lean, which Prog.asks_exact proves exact for
+# every order of questions. TestMayHoldAgreesWithLean holds within to the
+# port in proof/Txbypass/Closer/Hold.lean, and to the runs. Each bug is a
+# plausible slip in closer.go.
+closerdiff=(go test -tags leanmodel -count=1 -run '^TestRootEndsAgreesWithLean$' ./internal/txcloser)
+holddiff=(go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser)
+control "Go: a pass reads only the keys it had when it began" internal/txcloser/closer.go \
+    's/for i := c\.settled; i < len\(c\.order\); i\+\+ \{/for i, n := c.settled, len(c.order); i < n; i++ {/' \
+    "${closerdiff[@]}"
+control "Go: the fixpoint stops after one pass" internal/txcloser/closer.go \
+    's/\t\t\t\tchanged = true\n/\t\t\t\tchanged = false\n/' \
+    "${closerdiff[@]}"
+control "Go: a key asked while solving starts a fixpoint of its own" internal/txcloser/closer.go \
+    's/\tif !c\.solving \{/\tif true {/' \
+    "${closerdiff[@]}"
+control "Go: a key asked for the first time is not added to order" internal/txcloser/closer.go \
+    's/\tc\.order = append\(c\.order, key\)\n//' \
+    "${closerdiff[@]}"
+control "Go: each fixpoint reads every key from the first, as before #65" internal/txcloser/closer.go \
+    's/for i := c\.settled; i < len\(c\.order\); i\+\+ \{/for i := 0; i < len(c.order); i++ {/' \
+    go test -count=1 -run '^TestRootEndsLinearInHelpers$' ./internal/txcloser
+control "Go: mayHold reads no edge of a φ-node, as before #112" internal/txcloser/closer.go \
+    's/if !ok \|\| p\.Depth\(\) > 0 \|\| seen\[phi\] \{/if !ok || true || seen[phi] {/' \
+    "${holddiff[@]}"
+control "Go: a φ-node holds the transaction only when every edge does" internal/txcloser/closer.go \
+    's/return slices\.ContainsFunc\(phi\.Edges, func\(e ssa\.Value\) bool \{ return c\.mayHold\(e, txs, seen\) \}\)/return !slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool { return !c.mayHold(e, txs, seen) })/' \
+    "${holddiff[@]}"
+
+# The ports, and what a run is, in proof/Txbypass/Closer.
+control "the port adds no key it asks about while solving" proof/Txbypass/Closer/Solve.lean \
+    's/\| none => \(false, s\.add k\)/| none => (false, s)/' \
+    ./proof/verify.sh
+control "the port's pass reads only the keys it had when it began" proof/Txbypass/Closer/Solve.lean \
+    's/if i < \(if var = \.snapshot then stop else s\.order\.length\) then/if i < stop then/' \
+    ./proof/verify.sh
+control "the port's fixpoint reads every key from the first" proof/Txbypass/Closer/Solve.lean \
+    's/\(if var = \.fromStart then 0 else s\.settled\) s false/0 s false/' \
+    ./proof/verify.sh
+control "a run goes on through a literal that is not given away" proof/Txbypass/Closer/Model.lean \
+    's/\.closure ks true ∈ p\.body k → c ∈ ks → Ends p c → Ends p k/.closure ks false ∈ p.body k → c ∈ ks → Ends p c → Ends p k/' \
+    ./proof/verify.sh
+control "the rule of #25 is the rule that fixed it" proof/Txbypass/Closer/Old.lean \
+    's/if o = \.memoFalse ∧ c = k then some false/if False ∧ c = k then some false/' \
+    ./proof/verify.sh
+control "the port of mayHold takes a φ-node met again to hold the transaction" proof/Txbypass/Closer/Hold.lean \
+    's/if !p\.fields\.isEmpty \|\| decide \(p\.base ∈ seen\) then \(false, seen\)/if !p.fields.isEmpty then (false, seen) else if decide (p.base ∈ seen) then (true, seen)/' \
+    ./proof/verify.sh
+control "the port of mayHold reads on from a φ-node with a field" proof/Txbypass/Closer/Hold.lean \
+    's/if !p\.fields\.isEmpty \|\| decide/if decide/' \
+    ./proof/verify.sh
+
 }
 
 # Count the controls this run takes, so that each line can say how far it is.
