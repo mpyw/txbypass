@@ -34,3 +34,12 @@ import Txbypass.Memory.Complete
 import Txbypass.Memory.Ends
 import Txbypass.Memory.Exact
 import Txbypass.Memory.Counter
+import Txbypass.Closer.Model
+import Txbypass.Closer.Solve
+import Txbypass.Closer.Read
+import Txbypass.Closer.Exact
+import Txbypass.Closer.Cost
+import Txbypass.Closer.Counter
+import Txbypass.Closer.MayHold
+import Txbypass.Closer.MayHoldExact
+import Txbypass.Closer.MayHoldCounter

@@ -145,6 +145,69 @@ def answer (j : Json) : Except String Json := do
 
 end Walk
 
+namespace Closer
+
+open Txbypass.Closer
+
+def itemOf (j : Json) : Except String Item := do
+  let a ← j.getArr?
+  let keys (i : Nat) : Except String (List Nat) :=
+    do (← (a.getD i Json.null).getArr?).toList.mapM (·.getNat?)
+  match ← (a.getD 0 Json.null).getStr? with
+  | "call" => return .call (← (a.getD 1 Json.null).getBool?) (← keys 2)
+  | "closure" => return .closure (← keys 1) (← (a.getD 2 Json.null).getBool?)
+  | other => throw s!"unknown item {other}"
+
+/-- `closer`: for `{"bodies": [[item, ...], ...], "questions": [k, ...]}`,
+with each item `["call", direct, [k, ...]]` or `["closure", [k, ...], away]`,
+whether the program passes `Prog.wf`, and for each question in turn the
+answer of `rootEnds`, then `order` and `settled`, and how many passes its
+fixpoint made (0 when the answer was known). `reads` is how many times
+`rootEndsRead` ran in all. -/
+def answer (j : Json) : Except String Json := do
+  let p : Prog := ⟨← (← j.getObjValAs? (List Json) "bodies").mapM fun b => do
+    (← b.getArr?).toList.mapM itemOf⟩
+  let qs ← j.getObjValAs? (List Nat) "questions"
+  let (steps, s) ← qs.foldlM (init := (([] : List Json), St.init)) fun (acc, s) k => do
+    let (b, s', np) ← match s.known k with
+      | some b => pure (b, s, 0)
+      | none => match p.solve .real (s.add k) with
+        | some (s', np) => pure (s'.known k == some true, s', np)
+        | none => throw "solve ran out of passes"
+    let step := Json.mkObj [("answer", toJson b), ("order", toJson s'.order),
+      ("settled", toJson s'.settled), ("passes", toJson np)]
+    pure (acc ++ [step], s')
+  return Json.mkObj [("wf", toJson p.wf), ("steps", Json.arr steps.toArray),
+    ("reads", toJson s.reads)]
+
+end Closer
+
+namespace MayHold
+
+open Txbypass.Handle
+open Txbypass.Closer
+
+/-- Some run of `v` ends at a root that one of `txs` is, with no field: on a
+graph with no field, every run gives no field, and a value has a run that
+ends at `r` when a path of operands leads to `r`. -/
+def runsHold (g : Graph) (txs : List Path) (v : Nat) : Bool :=
+  (v :: g.reachSet v).any fun r =>
+    g.node r == .root && txs.any fun t => t.base == r && t.fields.isEmpty
+
+/-- `mayhold`: for `{"nodes": [...], "queries": [[v, [t, ...]], ...]}`, with
+nodes as for `walk` and each transaction `t` a value whose handle is a root,
+what `mayHold` answers for `v` and the handles of the `t`s, and whether some
+run of `v` gives one of them (`runs`, read for a graph with no field). -/
+def answer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "nodes").mapM Walk.nodeOf⟩
+  let qs ← j.getObjValAs? (List (Nat × List Nat)) "queries"
+  let rs := qs.map fun (v, ts) =>
+    let txs := ts.map fun t => (⟨t, []⟩ : Path)
+    Json.mkObj [("may", toJson (mayHold g .real txs v)), ("runs", toJson (runsHold g txs v))]
+  return Json.mkObj [("exact", toJson g.exact), ("answers", Json.arr rs.toArray)]
+
+end MayHold
+
 def answer (line : String) : Json :=
   let r : Except String Json := do
     let j ← Json.parse line
@@ -153,6 +216,8 @@ def answer (line : String) : Json :=
     | "walk" => Walk.answer j
     | "body" => Region.bodyAnswer j
     | "stored" => Memory.answer j
+    | "closer" => Closer.answer j
+    | "mayhold" => MayHold.answer j
     | other => throw s!"unknown function {other}"
   match r with
   | .ok v => v
