@@ -549,7 +549,7 @@ control "Go: any field address of the value builds it, read or not" internal/sco
     's/return !ok \|\| st\.Addr != ref/return ok \&\& st.Addr == nil/' \
     "${bounddiff[@]}"
 control "Go: a store of the value is not followed into its variable" internal/scope.go \
-    's/b, o = c\.scopeVarBound\(s, ref\.Addr, seen\)/b, o = false, ref.Addr != nil/' \
+    's/b, o = c\.scopeVarBound\(s, addr, seen\)/b, o = false, addr != nil/' \
     "${bounddiff[@]}"
 control "Go: a store of the value is followed whatever its address is, as #210 had it (#250)" internal/scope.go \
     's/\t\tdefault:\n\t\t\treturn nil, false/\t\tdefault:\n\t\t\treturn addr, true/' \
