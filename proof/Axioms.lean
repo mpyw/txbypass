@@ -6,6 +6,7 @@ import Txbypass
 #print axioms Txbypass.Bound.field_alias
 #print axioms Txbypass.Bound.fieldAny_unsound
 #print axioms Txbypass.Bound.fold_some
+#print axioms Txbypass.Bound.freeOf_mem
 #print axioms Txbypass.Bound.freeOf_of_mem
 #print axioms Txbypass.Bound.global_alias
 #print axioms Txbypass.Bound.Graph.addrOK_mono
@@ -25,9 +26,11 @@ import Txbypass
 #print axioms Txbypass.Bound.Graph.Ctx.notStored
 #print axioms Txbypass.Bound.Graph.Ctx.notV
 #print axioms Txbypass.Bound.Graph.Ctx.refCell
+#print axioms Txbypass.Bound.Graph.Ctx.rootIn
 #print axioms Txbypass.Bound.Graph.Ctx.run
 #print axioms Txbypass.Bound.Graph.Ctx.step
 #print axioms Txbypass.Bound.Graph.ends
+#print axioms Txbypass.Bound.Graph.Entered.mono
 #print axioms Txbypass.Bound.Graph.fold_val
 #print axioms Txbypass.Bound.Graph.fold_var
 #print axioms Txbypass.Bound.Graph.Inv.notGlobalIn
@@ -41,8 +44,10 @@ import Txbypass
 #print axioms Txbypass.Bound.Graph.mem_freeVars
 #print axioms Txbypass.Bound.Graph.mem_nodes_of_refs
 #print axioms Txbypass.Bound.Graph.mem_refs
+#print axioms Txbypass.Bound.Graph.new_trans
 #print axioms Txbypass.Bound.Graph.onlyBound_succ
-#print axioms Txbypass.Bound.Graph.plainIn_true
+#print axioms Txbypass.Bound.Graph.refs_sub
+#print axioms Txbypass.Bound.Graph.root_alloc
 #print axioms Txbypass.Bound.Graph.storesOnly_store
 #print axioms Txbypass.Bound.Graph.unseen_le
 #print axioms Txbypass.Bound.Graph.unseen_lt
@@ -53,6 +58,7 @@ import Txbypass
 #print axioms Txbypass.Bound.Graph.varBound_succ
 #print axioms Txbypass.Bound.Graph.varStep_stuck
 #print axioms Txbypass.Bound.Graph.walk_closed
+#print axioms Txbypass.Bound.Graph.walk_plain
 #print axioms Txbypass.Bound.Graph.wf_facts
 #print axioms Txbypass.Bound.join_some
 #print axioms Txbypass.Bound.literal_bound

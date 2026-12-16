@@ -3,9 +3,10 @@ import Txbypass.Bound.Closed
 /-!
 # What the hypotheses give
 
-`Graph.wf` and `Graph.plainIn` unpacked into the facts the run invariant of
-`Sound.lean` uses, and `Graph.Ctx`, which bundles them with what
-`Graph.walk_closed` gives.
+`Graph.wf` and what `Graph.walk_closed` gives, unpacked into the facts the
+run invariant of `Sound.lean` uses. `Graph.walk_plain`: on a graph that
+passes `Graph.wf`, each variable the walk read has no name the walk did not
+read (`Graph.Plain`). `Graph.Ctx` bundles them.
 -/
 
 namespace Txbypass.Bound
@@ -84,19 +85,40 @@ theorem Graph.wf_facts {g : Graph} {v : Nat} (h : g.wf v = true) :
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at this
   exact this
 
-theorem Graph.plainIn_true {g : Graph} {S : List Nat} {p : Nat} (h : g.plainIn S p = true) :
-    (Instr.alloc p ∈ g.instrs ∨ ∃ b, g.binder p = some b ∧ b ∈ S) ∧ ∀ q, Instr.store q p ∉ g.instrs := by
-  unfold plainIn at h
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨h1, h2⟩ := h
-  refine ⟨?_, fun q hq => by simpa using h2 _ hq⟩
-  rcases h1 with h1 | h1
-  · exact .inl h1
-  · right
-    revert h1
-    cases g.binder p with
-    | some b => intro h1; exact ⟨b, rfl, by simpa using h1⟩
-    | none => intro h1; simp at h1
+theorem freeOf_mem {bs : List (Nat × Nat)} {b a : Nat} (h : freeOf bs b = some a) : (b, a) ∈ bs := by
+  unfold freeOf at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨p, hp, rfl⟩ := h
+  have e : p.1 = b := by simpa using List.find?_some hp
+  rw [← e]; exact List.mem_of_find?_eq_some hp
+
+/-- A variable whose every name the walk reads: a variable of the function
+(`alloc`), or a free variable bound to a variable in `S`, and never stored
+as a value. -/
+def Graph.Plain (g : Graph) (S : List Nat) (p : Nat) : Prop :=
+  (Instr.alloc p ∈ g.instrs ∨ ∃ b, g.binder p = some b ∧ b ∈ S) ∧ ∀ q, Instr.store q p ∉ g.instrs
+
+/-- When the walk answers `only`, every variable it read is `Graph.Plain`.
+Go checks each part: `scopeVariable` follows a store only into a variable
+of the function, `scopeVarBound` enters a free variable only from the
+variable a literal binds it to, and fails on a store of the address. -/
+theorem Graph.walk_plain {g : Graph} {v : Nat} {b : Bool} {S : List Nat} (hwf : g.wf v = true)
+    (hw : g.walk .real v = some (b, true, S)) : ∀ p ∈ S, g.Plain S p := by
+  obtain ⟨-, hc, hdf, hf, -⟩ := g.wf_facts hwf
+  intro p hp
+  obtain ⟨hA, hE⟩ := (walk_closed hw).2 p hp
+  have origin : Instr.alloc p ∈ g.instrs ∨ ∃ b, g.binder p = some b ∧ b ∈ S := by
+    rcases hE with h | ⟨bs, b', hi, hb, hfr⟩
+    · exact .inl h
+    · exact .inr ⟨b', (hc bs hi).2 _ (freeOf_mem hfr), hb⟩
+  refine ⟨origin, fun q hq => ?_⟩
+  have hng : p ∉ g.globals := by
+    intro hg
+    rcases origin with h | ⟨b', hb', -⟩
+    · exact hdf p (.inr (.inr hg)) (g.mem_defined h (by simp [Instr.defs]))
+    · obtain ⟨bs, hbs, hm⟩ := g.binder_some hb'
+      exact hf p (.inr hg) (g.mem_freeVars hbs hm)
+  exact hA _ (g.mem_refs hng hq (by simp [Instr.ops])) rfl
 
 /-- The hypotheses of `Graph.bound_sound`, with what the walk gives. `S` is
 the set of variables the walk read. -/
@@ -104,14 +126,14 @@ structure Graph.Ctx (g : Graph) (v : Nat) (S : List Nat) : Prop where
   wf : g.wf v = true
   val : g.valOK S v
   addr : ∀ a ∈ S, g.addrOK S a
-  plain : ∀ p ∈ S, g.plainIn S p = true
+  plain : ∀ p ∈ S, g.Plain S p
 
 variable {g : Graph} {v : Nat} {S : List Nat}
 
 theorem Graph.Ctx.notGlobal (c : g.Ctx v S) {p : Nat} (hp : p ∈ S) : p ∉ g.globals := by
   obtain ⟨-, -, hd, hf, -⟩ := g.wf_facts c.wf
   intro hg
-  rcases (g.plainIn_true (c.plain p hp)).1 with h | ⟨b, hb, -⟩
+  rcases (c.plain p hp).1 with h | ⟨b, hb, -⟩
   · exact hd p (.inr (.inr hg)) (g.mem_defined h (by simp [Instr.defs]))
   · obtain ⟨bs, hbs, hm⟩ := g.binder_some hb
     exact hf p (.inr hg) (g.mem_freeVars hbs hm)
@@ -120,7 +142,7 @@ theorem Graph.Ctx.notGlobal (c : g.Ctx v S) {p : Nat} (hp : p ∈ S) : p ∉ g.g
 theorem Graph.Ctx.defAlloc (c : g.Ctx v S) {y : Nat} {ins : Instr} (hy : y ∈ S) (hi : ins ∈ g.instrs) (hd : y ∈ ins.defs) :
     ins = .alloc y := by
   obtain ⟨hn, -, hdf, -, -⟩ := g.wf_facts c.wf
-  rcases (g.plainIn_true (c.plain y hy)).1 with h | ⟨b, hb, -⟩
+  rcases (c.plain y hy).1 with h | ⟨b, hb, -⟩
   · exact nodup_flatMap_unique hn hi h hd (by simp [Instr.defs])
   · obtain ⟨bs, hbs, hm⟩ := g.binder_some hb
     exact absurd (g.mem_defined hi hd) (hdf y (.inl (g.mem_freeVars hbs hm)))
@@ -129,19 +151,37 @@ theorem Graph.Ctx.defAlloc (c : g.Ctx v S) {y : Nat} {ins : Instr} (hy : y ∈ S
 theorem Graph.Ctx.binderIn (c : g.Ctx v S) {y b : Nat} {bs : List (Nat × Nat)} (hy : y ∈ S) (hi : Instr.close bs ∈ g.instrs)
     (hm : (b, y) ∈ bs) : b ∈ S := by
   obtain ⟨-, hc, hdf, -, -⟩ := g.wf_facts c.wf
-  rcases (g.plainIn_true (c.plain y hy)).1 with h | ⟨b', hb', hS⟩
+  rcases (c.plain y hy).1 with h | ⟨b', hb', hS⟩
   · exact absurd (g.mem_defined h (by simp [Instr.defs])) (hdf y (.inl (g.mem_freeVars hi hm)))
   · have := (hc bs hi).2 _ hm
     simp only [hb', Option.some.injEq] at this
     exact this ▸ hS
 
 theorem Graph.Ctx.notStored (c : g.Ctx v S) {p q : Nat} (hp : p ∈ S) : Instr.store q p ∉ g.instrs :=
-  (g.plainIn_true (c.plain p hp)).2 q
+  (c.plain p hp).2 q
+
+/-- The variable a store writes, when the walk read it, was read with every
+free variable on the way to it. -/
+theorem Graph.Ctx.rootIn (c : g.Ctx v S) : ∀ {n a r : Nat}, g.root n a = some r → r ∈ S → a ∈ S
+  | 0, _, _, h, _ => by simp [Graph.root] at h
+  | n + 1, a, r, h, hr => by
+    simp only [Graph.root] at h
+    split at h
+    · cases h; exact hr
+    · cases hb : g.binder a with
+      | none => simp [hb] at h
+      | some b =>
+        simp only [hb, Option.bind_some] at h
+        have hbS := c.rootIn h hr
+        obtain ⟨bs, hbs, hm⟩ := g.binder_some hb
+        have hok := c.addr b hbS (.close bs)
+          (g.mem_refs (c.notGlobal hbS) hbs (List.mem_map.2 ⟨_, hm, rfl⟩))
+        exact hok a (freeOf_of_mem ((g.wf_facts c.wf).2.1 bs hbs).1 hm)
 
 theorem Graph.Ctx.notV (c : g.Ctx v S) : v ∉ S := by
   obtain ⟨-, -, hdf, hf, -⟩ := g.wf_facts c.wf
   intro hv
-  rcases (g.plainIn_true (c.plain v hv)).1 with h | ⟨b, hb, -⟩
+  rcases (c.plain v hv).1 with h | ⟨b, hb, -⟩
   · exact hdf v (.inr (.inl rfl)) (g.mem_defined h (by simp [Instr.defs]))
   · obtain ⟨bs, hbs, hm⟩ := g.binder_some hb
     exact hf v (.inl rfl) (g.mem_freeVars hbs hm)

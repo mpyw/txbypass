@@ -25,8 +25,11 @@ def Graph.valStep (g : Graph) (var : Variant) (f x : Nat) :
     | .call _ args => if g.givenTx x args then some (true, true, seen) else var.fail b seen
     | .field _ f' _ =>
       if var = .fieldAny || g.storesOnly f' then some (b, true, seen) else var.fail b seen
-    | .store a y =>
-      if y = x ∧ (var = .storeAny ∨ g.isVar a) then join b (g.varBound var f seen a) else var.fail b seen
+    | .store a y => if y = x then
+        match if var = .asOf210 then some a else g.var a with
+        | some r => join b (g.varBound var f seen r)
+        | none => var.fail b seen
+      else var.fail b seen
     | _ => var.fail b seen
   | acc => acc
 
@@ -39,7 +42,7 @@ def Graph.varStep (g : Graph) (var : Variant) (f a : Nat) :
     | .close bs => match freeOf bs a with
       | some fv => join b (g.varBound var f seen fv)
       | none => some (b, true, seen)
-    | .store _ _ => some (b, true, seen)
+    | .store _ y => if var = .asOf210 ∨ y ≠ a then some (b, true, seen) else var.fail b seen
     | .debug _ => some (b, true, seen)
     | _ => var.fail b seen
   | acc => acc
@@ -136,11 +139,16 @@ theorem Graph.ends (g : Graph) (var : Variant) (hv : var ≠ .noSeen) : ∀ f : 
           · exact ⟨_, _, _, rfl, fun _ h => h⟩
           · exact fail_some var b s
         | store a y =>
-          show ∃ b' o' s', (if y = x ∧ (var = .storeAny ∨ g.isVar a) then join b (g.varBound var f s a)
+          show ∃ b' o' s', (if y = x then
+              match if var = .asOf210 then some a else g.var a with
+              | some r => join b (g.varBound var f s r)
+              | none => var.fail b s
             else var.fail b s) = _ ∧ _
           split
-          · obtain ⟨b₁, o₁, s₁, h₁, hs₁⟩ := ihV s a (by omega)
-            exact join_some ⟨_, h₁, hs₁⟩
+          · split
+            · obtain ⟨b₁, o₁, s₁, h₁, hs₁⟩ := ihV s _ (by omega)
+              exact join_some ⟨_, h₁, hs₁⟩
+            · exact fail_some var b s
           · exact fail_some var b s
         | load _ _ => exact fail_some var b s
         | alloc _ => exact fail_some var b s
@@ -179,7 +187,11 @@ theorem Graph.ends (g : Graph) (var : Variant) (hv : var ≠ .noSeen) : ∀ f : 
               · obtain ⟨b₁, o₁, s₁, h₁, hs₁⟩ := ihV s _ (by omega)
                 exact join_some ⟨_, h₁, hs₁⟩
               · exact ⟨_, _, _, rfl, fun _ h => h⟩
-            | store _ _ => exact ⟨_, _, _, rfl, fun _ h => h⟩
+            | store _ y =>
+              show ∃ b' o' s', (if var = .asOf210 ∨ y ≠ a then some (b, true, s) else var.fail b s) = _ ∧ _
+              split
+              · exact ⟨_, _, _, rfl, fun _ h => h⟩
+              · exact fail_some var b s
             | debug _ => exact ⟨_, _, _, rfl, fun _ h => h⟩
             | call _ _ => exact fail_some var b s
             | field _ _ _ => exact fail_some var b s

@@ -72,7 +72,8 @@ theorem Graph.Ctx.step (c : g.Ctx v S) {m : Mach} (hI : g.Inv S m) {ins : Instr}
       · intro hx
         have h := hI.refObj hx hi (by simp [Instr.ops])
         simp only [refOKv] at h
-        rcases hI.named a h.2 with hj | ⟨a', ha', he⟩
+        obtain ⟨-, r, hr, hrS⟩ := h
+        rcases hI.named a (c.rootIn hr hrS) with hj | ⟨a', ha', he⟩
         · rw [hra] at hj; cases hj
         · rw [hra] at he; cases he; exact ⟨a', ha', rfl⟩
       · intro a' hx ha'
@@ -224,10 +225,10 @@ theorem Graph.Ctx.no_use (c : g.Ctx v S) {m : Mach} (hI : g.Inv S m) {ins : Inst
     · exact absurd (c.refCell hI h ha hi hy) (by simp [refOKa])
   | _ => exact id
 
-/-- When `scopeValueBound` says `v` is bound, and the variables the walk
-read are plain, no instruction uses `obj` at any point of any run: each use
-is a call given the transaction with `obj` its receiver (#209). -/
-theorem Graph.bound_sound {g : Graph} {v : Nat} (hwf : g.wf v = true) (hp : g.plain v = true)
+/-- When `scopeValueBound` says `v` is bound, no instruction uses `obj` at
+any point of any run: each use is a call given the transaction with `obj`
+its receiver (#209). -/
+theorem Graph.bound_sound {g : Graph} {v : Nat} (hwf : g.wf v = true)
     (hb : g.valueBound .real v = some true) (t : List (Nat × Nat)) (ins : Instr) (hi : ins ∈ g.instrs) :
     ¬ g.Uses (g.exec v t) ins := by
   unfold valueBound at hb
@@ -236,9 +237,7 @@ theorem Graph.bound_sound {g : Graph} {v : Nat} (hwf : g.wf v = true) (hp : g.pl
     simp only [Option.map_some, reduceCtorEq, ite_false, Option.some.injEq, Bool.and_eq_true] at hb
     obtain ⟨-, rfl⟩ := hb
     obtain ⟨hv, ha⟩ := walk_closed hw
-    unfold plain at hp
-    rw [hw] at hp
-    have c : g.Ctx v S := ⟨hwf, hv, ha, List.all_eq_true.1 hp⟩
+    have c : g.Ctx v S := ⟨hwf, hv, fun a h => (ha a h).1, walk_plain hwf hw⟩
     exact c.no_use (c.run t _ c.init) hi
 
 end Txbypass.Bound

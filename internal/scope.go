@@ -509,14 +509,8 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool
 				return !ok || st.Addr != ref
 			})
 		case *ssa.Store:
-			// Only a variable of the function, or of a literal, is read
-			// through its referrers. A package-level variable has none, and
-			// can be read anywhere (#250).
-			switch ref.Addr.(type) {
-			case *ssa.Alloc, *ssa.FreeVar:
-				if ref.Val == v {
-					b, o = c.scopeVarBound(s, ref.Addr, seen)
-				}
+			if addr, ok := scopeVariable(ref.Addr); ok && ref.Val == v {
+				b, o = c.scopeVarBound(s, addr, seen)
 			}
 		}
 		if !o {
@@ -528,7 +522,7 @@ func (c *checker) scopeOnlyBound(s txScope, v ssa.Value, seen map[ssa.Value]bool
 }
 
 // scopeVarBound is scopeOnlyBound for a variable that v is kept in, read
-// through its loads, and through the free variable of a literal that
+// through its loads, and through the free variable of each literal that
 // captures it. A pointer copied back and forth between two variables leads
 // back to one.
 func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[ssa.Value]bool) (bound, only bool) {
@@ -544,7 +538,11 @@ func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[ssa.Value]bo
 		case *ssa.MakeClosure:
 			fv := use.Fn.(*ssa.Function).FreeVars[slices.Index(use.Bindings, addr)]
 			b, o = c.scopeVarBound(s, fv, seen)
-		case *ssa.Store, *ssa.DebugRef:
+		case *ssa.Store:
+			// A store into the variable. A store of its address puts another
+			// name of it in memory, as p := &m does with p captured (#251).
+			o = use.Val != addr
+		case *ssa.DebugRef:
 			o = true
 		}
 		if !o {
@@ -553,6 +551,34 @@ func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[ssa.Value]bo
 		bound = bound || b
 	}
 	return bound, true
+}
+
+// scopeVariable is the variable that a store to addr writes, when the walk
+// can read every name of it: addr, a variable of the function, or the
+// variable that the literals around a free variable capture. The function
+// that holds a literal reads the variable through its *ssa.Alloc, which the
+// free variable does not lead to (#251). A package-level variable or a field
+// can be read anywhere (#250, #251).
+func scopeVariable(addr ssa.Value) (ssa.Value, bool) {
+	for {
+		switch a := addr.(type) {
+		case *ssa.Alloc:
+			return a, true
+		case *ssa.FreeVar:
+			fn := a.Parent()
+			i := slices.Index(fn.FreeVars, a)
+			made := slices.IndexFunc(*fn.Referrers(), func(r ssa.Instruction) bool {
+				_, ok := r.(*ssa.MakeClosure)
+				return ok
+			})
+			if made < 0 {
+				return nil, false
+			}
+			addr = (*fn.Referrers())[made].(*ssa.MakeClosure).Bindings[i]
+		default:
+			return nil, false
+		}
+	}
 }
 
 // scopeMetadataMethods are the methods of a pool that read or set the pool

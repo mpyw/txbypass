@@ -5,8 +5,7 @@ import Txbypass.Bound.Run
 # A yes from the walk holds on every run
 
 `Graph.bound_sound` (#209): when `scopeValueBound` says a value is bound,
-and the variables the walk read are plain (`Graph.plain`), no run uses it
-but through a call given the transaction. That holds with the value copied
+no run uses it but through a call given the transaction. That holds with the value copied
 between variables back and forth (#208), and through literals that capture
 them, since a run is any sequence of the instructions.
 
@@ -21,7 +20,8 @@ walk read:
   pointer, but a place inside `obj`.
 * a package-level variable points to itself.
 
-`Counter.lean` shows the walk wrong without `Graph.plain`: a field, a
+Each variable the walk read has no other name (`Graph.walk_plain`).
+`Counter.lean` shows the rule of #210 wrong without that: a field, a
 pointer to the variable, a free variable written, and a package-level
 variable (#250, #251).
 -/

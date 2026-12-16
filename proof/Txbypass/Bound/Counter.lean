@@ -1,8 +1,7 @@
 import Txbypass.Bound.Holds
 
 /-!
-# Where the walk without each guard is wrong, and where `Graph.plain` is
-needed
+# Where the walk without each guard is wrong
 
 Each graph is a function the issue named, in the model's terms. Value `0`
 is the one asked about.
@@ -18,12 +17,12 @@ is the one asked about.
   which no run uses but through the transaction.
 * `literal_bound` (#202): a literal built on the handle, kept in a variable
   and given the transaction, is bound, and no run uses it.
-* `field_alias` (#251) and `global_alias` (#250): following a store to a
-  field or a package-level variable, as #210 did (`Variant.storeAny`), binds
-  the value, and a run uses it. The rule at `main` follows a store only into
-  a variable (`Graph.isVar`), and does not bind it.
-* `pointer_alias` and `captured_alias` (#251): the rule at `main` binds the
-  value, a run uses it, and only `Graph.plain` fails.
+* `field_alias`, `pointer_alias`, `captured_alias` (#251) and
+  `global_alias` (#250): the rule of #210 (`Variant.asOf210`) binds the
+  value, and a run uses it. It reads a field, a package-level variable or
+  the variable a literal captures through the one address stored to, and
+  takes a store of the variable's address for no use. The rule at `main`
+  does not bind it.
 -/
 
 namespace Txbypass.Bound
@@ -52,8 +51,8 @@ theorem noSeen_loop : ∀ f s, c208.onlyBound .noSeen f s 3 = none ∧ c208.only
     have r4 : c208.refs 4 = [.store 1 4] := rfl
     have r1 : c208.refs 1 = [.store 1 0, .load 1 3, .store 1 4, .load 1 9, .close [(1, 5), (2, 6)]] := rfl
     have r2 : c208.refs 2 = [.store 2 3, .load 2 4, .close [(1, 5), (2, 6)]] := rfl
-    have v1 : c208.isVar 1 = true := by decide
-    have v2 : c208.isVar 2 = true := by decide
+    have v1 : c208.var 1 = some 1 := by decide
+    have v2 : c208.var 2 = some 2 := by decide
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [c208.onlyBound_succ, r3]
       simp [Graph.valStep, ih.2.2.2, join, v2]
@@ -70,7 +69,7 @@ theorem noSeen_never_ends (f : Nat) : c208.onlyBound .noSeen f [] 0 = none := by
   | zero => rfl
   | succ f =>
     have r0 : c208.refs 0 = [.store 1 0] := rfl
-    have v1 : c208.isVar 1 = true := by decide
+    have v1 : c208.var 1 = some 1 := by decide
     rw [c208.onlyBound_succ, r0]
     simp [Graph.valStep, (noSeen_loop f []).2.2.1, join, v1]
 
@@ -94,7 +93,7 @@ theorem fieldAny_unsound :
 theorem metFails_rejects :
     c208.valueBound .metFails 0 = some false ∧ c208.valueBound .real 0 = some true ∧
     ∀ t, ∀ ins ∈ c208.instrs, ¬ c208.Uses (c208.exec 0 t) ins :=
-  ⟨by decide, by decide, fun t ins hi => Graph.bound_sound (by decide) (by decide) (by decide) t ins hi⟩
+  ⟨by decide, by decide, fun t ins hi => Graph.bound_sound (by decide) (by decide) t ins hi⟩
 
 /-- #202: `m := &Manager{DB: db}`, kept in a captured variable `5`, and
 given the transaction `4`. -/
@@ -102,7 +101,7 @@ def c202 : Graph := ⟨[.field 0 1 0, .store 1 2, .alloc 5, .store 5 0, .load 5 
 
 theorem literal_bound :
     c202.valueBound .real 0 = some true ∧ ∀ t, ∀ ins ∈ c202.instrs, ¬ c202.Uses (c202.exec 0 t) ins :=
-  ⟨by decide, fun t ins hi => Graph.bound_sound (by decide) (by decide) (by decide) t ins hi⟩
+  ⟨by decide, fun t ins hi => Graph.bound_sound (by decide) (by decide) t ins hi⟩
 
 /-- #251: `var h holder; h.m = m; h.m.Exists(name); m.CreateWithTx(tx,
 name)`. `2` and `3` are two addresses of the field. -/
@@ -110,7 +109,7 @@ def cAliasField : Graph :=
   ⟨[.alloc 1, .field 1 2 0, .store 2 0, .field 1 3 0, .load 3 4, .call 10 [4, 5], .call 11 [0, 6, 5]], [6], []⟩
 
 theorem field_alias :
-    cAliasField.wf 0 = true ∧ cAliasField.valueBound .storeAny 0 = some true ∧
+    cAliasField.wf 0 = true ∧ cAliasField.valueBound .asOf210 0 = some true ∧
     cAliasField.Uses (cAliasField.exec 0 [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]) (.call 10 [4, 5]) ∧
     cAliasField.valueBound .real 0 = some false :=
   ⟨by decide, by decide, cAliasField.uses_call (y := 4) rfl (by decide) (by decide), by decide⟩
@@ -121,10 +120,11 @@ def cAliasPointer : Graph :=
     .call 11 [6, 7, 5]], [7], []⟩
 
 theorem pointer_alias :
-    cAliasPointer.wf 0 = true ∧ cAliasPointer.valueBound .real 0 = some true ∧ cAliasPointer.plain 0 = false ∧
+    cAliasPointer.wf 0 = true ∧ cAliasPointer.valueBound .asOf210 0 = some true ∧
     cAliasPointer.Uses (cAliasPointer.exec 0 [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0)])
-      (.call 10 [4, 5]) :=
-  ⟨by decide, by decide, by decide, cAliasPointer.uses_call (y := 4) rfl (by decide) (by decide)⟩
+      (.call 10 [4, 5]) ∧
+    cAliasPointer.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cAliasPointer.uses_call (y := 4) rfl (by decide) (by decide), by decide⟩
 
 /-- #251: a literal stores `m` to its free variable `2` and gives it the
 transaction; the function reads `m` through its variable `1`. -/
@@ -132,17 +132,17 @@ def cAliasCaptured : Graph :=
   ⟨[.alloc 1, .close [(1, 2)], .store 2 0, .load 2 3, .call 11 [3, 4, 5], .load 1 6, .call 10 [6, 5]], [4], []⟩
 
 theorem captured_alias :
-    cAliasCaptured.wf 0 = true ∧ cAliasCaptured.valueBound .real 0 = some true ∧
-    cAliasCaptured.plain 0 = false ∧
-    cAliasCaptured.Uses (cAliasCaptured.exec 0 [(0, 0), (1, 0), (2, 0), (5, 0)]) (.call 10 [6, 5]) :=
-  ⟨by decide, by decide, by decide, cAliasCaptured.uses_call (y := 6) rfl (by decide) (by decide)⟩
+    cAliasCaptured.wf 0 = true ∧ cAliasCaptured.valueBound .asOf210 0 = some true ∧
+    cAliasCaptured.Uses (cAliasCaptured.exec 0 [(0, 0), (1, 0), (2, 0), (5, 0)]) (.call 10 [6, 5]) ∧
+    cAliasCaptured.valueBound .real 0 = some false :=
+  ⟨by decide, by decide, cAliasCaptured.uses_call (y := 6) rfl (by decide) (by decide), by decide⟩
 
 /-- #250: `global = m; global.Exists(name); m.CreateWithTx(tx, name)`, with
 `global` the package-level variable `1`. -/
 def cAliasGlobal : Graph := ⟨[.store 1 0, .load 1 2, .call 10 [2, 5], .call 11 [0, 6, 5]], [6], [1]⟩
 
 theorem global_alias :
-    cAliasGlobal.wf 0 = true ∧ cAliasGlobal.valueBound .storeAny 0 = some true ∧
+    cAliasGlobal.wf 0 = true ∧ cAliasGlobal.valueBound .asOf210 0 = some true ∧
     cAliasGlobal.Uses (cAliasGlobal.exec 0 [(0, 0), (1, 0)]) (.call 10 [2, 5]) ∧
     cAliasGlobal.valueBound .real 0 = some false :=
   ⟨by decide, by decide, cAliasGlobal.uses_call (y := 2) rfl (by decide) (by decide), by decide⟩

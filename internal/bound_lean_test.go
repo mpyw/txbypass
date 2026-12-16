@@ -5,11 +5,10 @@
 // variables, copy it between them, capture them in literals and use it, and
 // holds the walk from each such value to the Lean port,
 // proof/Txbypass/Bound/Walk.lean. The Lean model proves the port's yes sound
-// on every graph that passes Graph.wf and Graph.plain (Graph.bound_sound), and
-// ends on every graph (Graph.bound_ends).
-//
-// Some shapes break Graph.plain: a pointer to the variable, and a literal that
-// writes the variable it captures (#251). They are counted under a ceiling.
+// on every graph that passes Graph.wf (Graph.bound_sound), and ends on every
+// graph (Graph.bound_ends). The functions keep the value in a field, a
+// pointer to a variable, a variable a literal writes, and a package-level
+// variable too (#250, #251).
 //
 //declscope:namespace scope
 package internal
@@ -42,12 +41,6 @@ const (
 	// scopeBoundMinPerShape is how many values each shape needs. Observed: at
 	// least 126, for a pointer copied back and forth.
 	scopeBoundMinPerShape = 100
-	// scopeBoundMaxNotPlain is how many values are bound while a variable the walk
-	// read is not plain, so Graph.bound_sound says nothing of them (#251).
-	// Observed: 238. Most come from a literal that writes a variable it
-	// captures, as func() { m0 = m1 }(), whose loads outside the literal
-	// the walk never reads.
-	scopeBoundMaxNotPlain = 238
 )
 
 // scopeBoundHeader declares what the generated functions use.
@@ -471,7 +464,6 @@ func TestBoundAgreesWithLean(t *testing.T) {
 	for i, c := range cases {
 		var ans struct {
 			Wf    bool  `json:"wf"`
-			Plain bool  `json:"plain"`
 			Bound bool  `json:"bound"`
 			Only  bool  `json:"only"`
 			Seen  []int `json:"seen"`
@@ -495,17 +487,11 @@ func TestBoundAgreesWithLean(t *testing.T) {
 		if c.only && !slices.Equal(c.seen, ans.Seen) {
 			t.Errorf("%s: Go read the variables %v, the Lean port %v\nfunc:\n%s", c.name, c.seen, ans.Seen, c.src)
 		}
-		if c.bound && c.only && !ans.Plain {
-			shapes["bound, not plain"]++
-		}
 	}
 	t.Logf("compared %d values, shapes %v", len(cases), shapes)
 	for _, s := range []string{"bound", "not bound", "a variable read", "two variables read", "a free variable read", "copied back and forth"} {
 		if shapes[s] < scopeBoundMinPerShape {
 			t.Errorf("only %d values of shape %q, fewer than %d", shapes[s], s, scopeBoundMinPerShape)
 		}
-	}
-	if shapes["bound, not plain"] > scopeBoundMaxNotPlain {
-		t.Errorf("%d values are bound with a variable read that is not plain, more than %d (#251)", shapes["bound, not plain"], scopeBoundMaxNotPlain)
 	}
 }

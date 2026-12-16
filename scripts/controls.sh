@@ -552,7 +552,13 @@ control "Go: a store of the value is not followed into its variable" internal/sc
     's/b, o = c\.scopeVarBound\(s, ref\.Addr, seen\)/b, o = false, ref.Addr != nil/' \
     "${bounddiff[@]}"
 control "Go: a store of the value is followed whatever its address is, as #210 had it (#250)" internal/scope.go \
-    's/\t\t\tcase \*ssa\.Alloc, \*ssa\.FreeVar:\n/\t\t\tdefault:\n/' \
+    's/\t\tdefault:\n\t\t\treturn nil, false/\t\tdefault:\n\t\t\treturn addr, true/' \
+    "${bounddiff[@]}"
+control "Go: a store to a free variable is followed into it, not into the variable the literal captures (#251)" internal/scope.go \
+    's/\t\tcase \*ssa\.FreeVar:\n/\t\tcase *ssa.FreeVar:\n\t\t\treturn a, true\n/' \
+    "${bounddiff[@]}"
+control "Go: a store of the variable's address is no use (#251)" internal/scope.go \
+    's/o = use\.Val != addr/o = use.Val != nil/' \
     "${bounddiff[@]}"
 control "Go: a load of the variable is not read" internal/scope.go \
     's/b, o = c\.scopeOnlyBound\(s, use, seen\)/b, o = false, use != nil/' \
@@ -571,8 +577,8 @@ control "the port takes a call given the transaction whatever its receiver" proo
 control "the port binds through a variable whose walk failed" proof/Txbypass/Bound/Walk.lean \
     's/if o\x27 then some \(b \|\| b\x27, true, seen\x27\) else some \(false, false, seen\x27\)/some (b || b\x27, true, seen\x27)/' \
     ./proof/verify.sh
-control "a variable stored as a value is plain" proof/Txbypass/Bound/Walk.lean \
-    's/\| \.store _ y => y != p/| .store _ _ => true/' \
+control "the port follows a store into the address stored to, whatever it is" proof/Txbypass/Bound/Model.lean \
+    's/def Graph\.var \(g : Graph\) \(a : Nat\) : Option Nat := g\.root \(g\.instrs\.length \+ 1\) a/def Graph.var (g : Graph) (a : Nat) : Option Nat := some a/' \
     ./proof/verify.sh
 control "a load through a field of the value is no use" proof/Txbypass/Bound/Run.lean \
     's/\| \.load a _ => m\.reg a = \.obj ∨ ∃ l, m\.reg a = \.ptr l ∧ l\.inObj = true/| .load a _ => m.reg a = .obj/' \

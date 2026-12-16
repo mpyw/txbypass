@@ -32,8 +32,8 @@ model takes from it:
 
 go/ssa gives a package-level variable (`*ssa.Global`) no referrers.
 `Graph.globals` lists them, and `Graph.refs` gives each none. The walk never
-reads the referrers of one: it follows a store only into a variable
-(`Graph.isVar`), so `global = m` is a use (#250).
+reads the referrers of one: it follows a store only into a variable of the
+function (`Graph.var`), so `global = m` is a use (#250).
 -/
 
 namespace Txbypass.Bound
@@ -132,10 +132,17 @@ def Graph.freeVars (g : Graph) : List Nat :=
     | .close bs => bs.map (·.2)
     | _ => []
 
-/-- A variable of the function (`alloc`), or the free variable of a literal:
-`*ssa.Alloc` or `*ssa.FreeVar`. The walk follows a store to no other
-address. -/
-def Graph.isVar (g : Graph) (a : Nat) : Bool := decide (Instr.alloc a ∈ g.instrs) || decide (a ∈ g.freeVars)
+/-- `scopeVariable`: the variable of the function (`alloc`) that a store to
+`a` writes, through the literals that bind `a` as a free variable, with
+`n` steps at most. None for any other address: a field or a package-level
+variable (#250, #251). -/
+def Graph.root (g : Graph) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | n + 1, a => if Instr.alloc a ∈ g.instrs then some a else (g.binder a).bind (g.root n)
+
+/-- `Graph.root` with a step for each instruction, more than any nesting of
+literals. -/
+def Graph.var (g : Graph) (a : Nat) : Option Nat := g.root (g.instrs.length + 1) a
 
 /-- Every value an instruction defines. -/
 def Graph.defined (g : Graph) : List Nat := g.instrs.flatMap Instr.defs
