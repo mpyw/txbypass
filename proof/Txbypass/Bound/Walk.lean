@@ -33,6 +33,11 @@ inductive Variant where
   | fieldAny
   /-- A variable met again fails, in place of adding nothing. -/
   | metFails
+  /-- The rule of #210: a store of the value is followed into the address
+  stored to, whatever it is, and a store of the variable's address is no
+  use. A field, a package-level variable, a pointer to the variable and the
+  variable a literal captures are read through one name (#250, #251). -/
+  | asOf210
   deriving DecidableEq, Repr
 
 /-- What a referrer that is no bound use gives: `only = false`, or, for the
@@ -56,7 +61,11 @@ def Graph.onlyBound (g : Graph) (var : Variant) : Nat → List Nat → Nat → O
         | .call _ args => if g.givenTx x args then some (true, true, seen) else var.fail b seen
         | .field _ f' _ =>
           if var = .fieldAny || g.storesOnly f' then some (b, true, seen) else var.fail b seen
-        | .store a y => if y = x then join b (g.varBound var f seen a) else var.fail b seen
+        | .store a y => if y = x then
+            match if var = .asOf210 then some a else g.var a with
+            | some r => join b (g.varBound var f seen r)
+            | none => var.fail b seen
+          else var.fail b seen
         | _ => var.fail b seen
       | acc => acc) (some (false, true, seen))
 
@@ -71,7 +80,7 @@ def Graph.varBound (g : Graph) (var : Variant) : Nat → List Nat → Nat → Op
         | .close bs => match freeOf bs a with
           | some fv => join b (g.varBound var f seen fv)
           | none => some (b, true, seen)
-        | .store _ _ => some (b, true, seen)
+        | .store _ y => if var = .asOf210 ∨ y ≠ a then some (b, true, seen) else var.fail b seen
         | .debug _ => some (b, true, seen)
         | _ => var.fail b seen
       | acc => acc) (some (false, true, if var = .noSeen then seen else a :: seen))
@@ -90,25 +99,5 @@ def Graph.walk (g : Graph) (var : Variant) (v : Nat) : Option (Bool × Bool × L
 #203. -/
 def Graph.valueBound (g : Graph) (var : Variant) (v : Nat) : Option Bool :=
   (g.walk var v).map fun r => if var = .anyCall then r.1 else r.1 && r.2.1
-
-/-- A variable whose every name the walk reads: a variable of the function
-(`alloc`), or a free variable bound to a variable in `S`, and never stored
-as a value. A field, a package-level variable, a pointer read back from
-memory, or a free variable whose captured variable the walk never entered
-can be read through an instruction the walk does not see (#250, #251). -/
-def Graph.plainIn (g : Graph) (S : List Nat) (p : Nat) : Bool :=
-  (decide (Instr.alloc p ∈ g.instrs) || match g.binder p with
-    | some b => decide (b ∈ S)
-    | none => false) &&
-  g.instrs.all fun i => match i with
-    | .store _ y => y != p
-    | _ => true
-
-/-- Every variable the walk from `v` reads is `plainIn` the set it read.
-`Graph.bound_sound` takes it as a hypothesis; Go does not check it. -/
-def Graph.plain (g : Graph) (v : Nat) : Bool :=
-  match g.walk .real v with
-  | some (_, _, S) => S.all (g.plainIn S)
-  | none => false
 
 end Txbypass.Bound

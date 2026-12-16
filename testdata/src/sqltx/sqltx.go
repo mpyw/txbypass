@@ -400,3 +400,94 @@ func LiteralRepositoryReadField(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
+
+var kept *Manager
+
+// No crash: a repository kept in a package-level variable can be read
+// anywhere, so it is a use, given the transaction or not (#250).
+func LiteralRepositoryGlobal(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	m := &Manager{DB: db} // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	kept = m
+	if err := m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type managerHolder struct{ m *Manager }
+
+// A repository kept in a field and used through another address of the
+// field is a use (#251).
+func LiteralRepositoryField(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var h managerHolder
+	m := &Manager{DB: db} // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	h.m = m
+	_ = h.m.Count()
+	if err := m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A repository used through a pointer to its variable, kept in memory, is a
+// use (#251).
+func LiteralRepositoryPointer(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	m := &Manager{DB: db} // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	p := &m
+	func() { _ = p }()
+	_ = (*p).Count()
+	if err := m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A repository a literal writes to the variable it captures, and the
+// function uses after, is a use (#251).
+func LiteralRepositoryCaptured(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var m *Manager
+	func() {
+		m = &Manager{DB: db} // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		_ = m.CreateWithTx(tx, "a")
+	}()
+	_ = m.Count()
+	return tx.Commit()
+}
+
+// Not reported: the literal writes the repository to the variable it
+// captures, and the function only gives it the transaction.
+func LiteralRepositoryCapturedBound(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var m *Manager
+	func() {
+		m = &Manager{DB: db}
+	}()
+	if err := m.CreateWithTx(tx, "a"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

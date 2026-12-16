@@ -69,12 +69,12 @@ The slice in `proof/Txbypass/Bound/` is `scopeOnlyBound` and `scopeVarBound`: va
 | File | Holds |
 | --- | --- |
 | `Model.lean` | Instructions with their operands and the value each defines, flat: the walk reads no blocks. `Graph.refs` is `Referrers()`, none for a package-level variable. `Graph.wf`: one definition per value, one binding per free variable |
-| `Walk.lean` | The port of `scopeOnlyBound` and `scopeVarBound`, with `seen` passed along. `Variant` holds the rules without a guard. `Graph.plain`: each variable the walk read is a variable of the function or the free variable of one it read, and is never stored |
+| `Walk.lean` | The port of `scopeOnlyBound` and `scopeVarBound`, with `seen` passed along. `Variant` holds the rules without a guard |
 | `Run.lean` | What a run is, apart from the walk: any sequence of the instructions, with places, pointers and the value `obj`. `Graph.Uses` |
 | `Ends.lean` | `Graph.bound_ends`: `Graph.fuel` is enough on every graph |
 | `Closed.lean` | A yes leaves the variables it read closed: each referrer passes (`Graph.walk_closed`) |
-| `Facts.lean`, `Sound.lean`, `Holds.lean` | `Graph.Inv`, kept by every step, and `Graph.bound_sound`: a bound value has no use on any run |
-| `Counter.lean` | A graph for each guard: `seen` (#208), every use (#209), a field only written, a variable met again; and one for each shape `Graph.plain` leaves out (#250, #251) |
+| `Facts.lean`, `Sound.lean`, `Holds.lean` | `Graph.walk_plain`: each variable the walk read has no name it did not read. `Graph.Inv`, kept by every step, and `Graph.bound_sound`: a bound value has no use on any run |
+| `Counter.lean` | A graph for each guard: `seen` (#208), every use (#209), a field only written, a variable met again; and one for each name of a variable the rule of #210 did not read (#250, #251) |
 
 Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
@@ -89,7 +89,6 @@ A theorem is only as good as its hypotheses. `Graph.wf` and `Graph.exact` have c
 * `Graph.fieldFree`: no field is selected inside a loop. Only completeness needs it: across such a field `of` takes no edge for one that comes back, so it may be silent. Soundness holds on every graph. The rule before #236 skipped those edges too, and was wrong (`field_loop_unsound`).
 * `Graph.varFree`: no variable is stored a value that reads it back. Without it `of` is silent (`var_loop_incomplete`, #237).
 * `Graph.live`: every value has a run. A φ-node whose edges only come back around itself has none.
-* `Graph.plain` (bound values): each variable the walk read has no other name. Without it the walk misses a use (`field_alias`, `pointer_alias`, `captured_alias`, #251; `global_alias`, #250).
 
 Each clause has a graph in `Counter.lean`. When the proof finds a graph where the Go code disagrees with a true statement, that is a bug of the Go code. File an issue with a reproducer, and say so in the doc comment. Do not weaken the statement until it passes.
 

@@ -236,7 +236,7 @@ def instrOf (j : Json) : Except String Instr := do
 with each instruction one of `["debug", x]`, `["call", fn, [arg, ...]]`,
 `["field", x, f, i]`, `["store", a, x]`, `["load", a, x]`, `["alloc", a]`,
 `["close", [[a, fv], ...]]` and `["other", d, [op, ...]]`, whether the graph
-passes `Graph.wf` and `Graph.plain` for `v`, and the walk's `bound`, `only`
+passes `Graph.wf` for `v`, and the walk's `bound`, `only`
 and the variables it read. -/
 def answer (j : Json) : Except String Json := do
   let g : Graph := ⟨← (← j.getObjValAs? (List Json) "instrs").mapM instrOf,
@@ -245,7 +245,7 @@ def answer (j : Json) : Except String Json := do
   match g.walk .real v with
   | none => throw "the walk ran out of fuel"
   | some (b, o, seen) =>
-    return Json.mkObj [("wf", toJson (g.wf v)), ("plain", toJson (g.plain v)),
+    return Json.mkObj [("wf", toJson (g.wf v)),
       ("bound", toJson b), ("only", toJson o), ("seen", toJson seen)]
 
 end Bound
