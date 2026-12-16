@@ -19,8 +19,8 @@ open Txbypass.Handle
 
 /-! ### A run of the answer's root is a run of the value -/
 
-theorem scan_mem {var : Variant} {g : Graph} {way : List Nat} {v : Nat} :
-    ∀ {qs : List Path} {s s' : Scan}, var.scan g way v s qs = some s' →
+theorem scan_mem {var : Variant} {g : Graph} {way near : List Nat} {v : Nat} :
+    ∀ {qs : List Path} {s s' : Scan}, var.scan g way near v s qs = some s' →
       (∀ P, s'.1 = some P → s.1 = some P ∨ P ∈ qs) ∧
       (∀ P, s'.2 = some P → s.2 = some P ∨ P ∈ qs) := by
   intro qs
@@ -29,7 +29,7 @@ theorem scan_mem {var : Variant} {g : Graph} {way : List Nat} {v : Nat} :
   | cons q qs ih =>
     intro s s' h
     simp only [Variant.scan] at h
-    cases hs : var.scanStep g way v s q with
+    cases hs : var.scanStep g way near v s q with
     | none => simp [hs] at h
     | some s1 =>
       simp only [hs] at h
@@ -72,10 +72,10 @@ theorem scan_mem {var : Variant} {g : Graph} {way : List Nat} {v : Nat} :
           · exact .inr (by simp)
         · exact .inr (by simp [h])
 
-theorem samePhi_mem {var : Variant} {g : Graph} {way : List Nat} {v : Nat} {qs : List Path}
-    {P : Path} (h : var.samePhi g way v qs = some P) : P ∈ qs := by
+theorem samePhi_mem {var : Variant} {g : Graph} {way near : List Nat} {v : Nat} {qs : List Path}
+    {P : Path} (h : var.samePhi g way near v qs = some P) : P ∈ qs := by
   unfold Variant.samePhi at h
-  cases hs : var.scan g way v (none, none) qs with
+  cases hs : var.scan g way near v (none, none) qs with
   | none => simp [hs] at h
   | some s' =>
     obtain ⟨p, back⟩ := s'
@@ -98,44 +98,44 @@ theorem samePhi_mem {var : Variant} {g : Graph} {way : List Nat} {v : Nat} {qs :
 /-- A run of the root `of` names, followed by the fields it names, is a run
 of the value. -/
 theorem ofF_lift {g : Graph} :
-    ∀ (f : Nat) (W : List Nat) (v : Nat) {r : Nat} {gs : List Nat},
-      Run g [] (g.ofF .real f W v).base r gs →
-        Run g [] v r (gs ++ (g.ofF .real f W v).fields) := by
+    ∀ (f : Nat) (W N : List Nat) (v : Nat) {r : Nat} {gs : List Nat},
+      Run g [] (g.ofF .real f W N v).base r gs →
+        Run g [] v r (gs ++ (g.ofF .real f W N v).fields) := by
   intro f
   induction f with
-  | zero => intro W v r gs h; simpa [Graph.ofF] using h
+  | zero => intro W N v r gs h; simpa [Graph.ofF] using h
   | succ f ih =>
-    intro W v r gs h
+    intro W N v r gs h
     simp only [Graph.ofF] at h ⊢
     cases hn : g.node v with
     | root => simp only [hn] at h ⊢; simpa using h
     | copy x =>
       simp only [hn] at h ⊢
-      exact .copy (by simp) hn (ih W x h)
+      exact .copy (by simp) hn (ih W N x h)
     | field x i =>
       simp only [hn, Path.with] at h ⊢
-      have := Run.field (W := []) (by simp) hn (ih W x h)
+      have := Run.field (W := []) (by simp) hn (ih W _ x h)
       simpa using this
     | var x =>
       simp only [hn] at h ⊢
       by_cases hv : v ∈ W
       · simp only [hv, ↓reduceIte] at h ⊢; simpa using h
       · simp only [hv, ↓reduceIte] at h ⊢
-        exact .var (by simp) hn (ih (v :: W) x h)
+        exact .var (by simp) hn (ih (v :: W) (v :: N) x h)
     | phi es =>
       simp only [hn] at h ⊢
       by_cases hv : v ∈ W
       · simp only [hv, ↓reduceIte] at h ⊢; simpa using h
       · simp only [hv, ↓reduceIte] at h ⊢
-        cases hs : Variant.real.samePhi g (v :: W) v (es.map (g.ofF .real f (v :: W))) with
+        cases hs : Variant.real.samePhi g (v :: W) (v :: N) v (es.map (g.ofF .real f (v :: W) (v :: N))) with
         | none => simp only [hs, Option.getD_none] at h ⊢; simpa using h
         | some P =>
           simp only [hs, Option.getD_some] at h ⊢
           obtain ⟨e, he, rfl⟩ := List.mem_map.mp (samePhi_mem hs)
-          exact .phi (by simp) hn he (ih (v :: W) e h)
+          exact .phi (by simp) hn he (ih (v :: W) (v :: N) e h)
 
 theorem of_lift {g : Graph} {v r : Nat} {gs : List Nat} (h : Run g [] (g.of v).base r gs) :
-    Run g [] v r (gs ++ (g.of v).fields) := ofF_lift _ _ _ h
+    Run g [] v r (gs ++ (g.of v).fields) := ofF_lift _ _ _ _ h
 
 /-! ### Soundness -/
 

@@ -70,7 +70,7 @@ theorem keepLeaning_incomplete :
     ∀ r gs, Run loopBack [] 1 r gs → r = 0 ∧ gs = [] := by
   have h : loopBack.of 1 = ⟨0, []⟩ := by decide
   refine ⟨by decide, by decide, by decide, fun r gs hr => ?_⟩
-  have := Graph.handle_sound (g := loopBack) (by decide) (v := 1) (by rw [h]; decide) hr
+  have := Graph.handle_sound (g := loopBack) (v := 1) (by rw [h]; decide) hr
   rw [h] at this
   exact this
 

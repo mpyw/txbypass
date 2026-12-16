@@ -170,6 +170,7 @@ import Txbypass
 #print axioms Txbypass.Handle.Graph.varFree_spec
 #print axioms Txbypass.Handle.Graph.walk_none
 #print axioms Txbypass.Handle.Graph.walk_none_gen
+#print axioms Txbypass.Handle.Inv.across
 #print axioms Txbypass.Handle.Inv.length_lt
 #print axioms Txbypass.Handle.Inv.push
 #print axioms Txbypass.Handle.Inv.step
@@ -184,6 +185,7 @@ import Txbypass
 #print axioms Txbypass.Handle.Res.self
 #print axioms Txbypass.Handle.Run.collapse
 #print axioms Txbypass.Handle.Run.collapse_gen
+#print axioms Txbypass.Handle.Run.compose
 #print axioms Txbypass.Handle.Run.copy_iff
 #print axioms Txbypass.Handle.Run.end_kind
 #print axioms Txbypass.Handle.Run.field_iff
@@ -194,9 +196,11 @@ import Txbypass
 #print axioms Txbypass.Handle.Run.reach
 #print axioms Txbypass.Handle.Run.root_inv
 #print axioms Txbypass.Handle.Run.stop
+#print axioms Txbypass.Handle.Run.unroll
 #print axioms Txbypass.Handle.Run.var_iff
 #print axioms Txbypass.Handle.seen_incomplete
 #print axioms Txbypass.Handle.selfOnly_incomplete
+#print axioms Txbypass.Handle.Sound.edge
 #print axioms Txbypass.Handle.twoRebinds_exact
 #print axioms Txbypass.Handle.var_loop_incomplete
 #print axioms Txbypass.Handle.Variant.samePhi_each

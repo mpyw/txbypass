@@ -12,10 +12,10 @@ handle that every run gives, which `Graph.of_sound` proves.
 | `nested` | #97 | an edge comes back only when it leads to the φ-node itself |
 | `twoRebinds` | #113 | a φ-node whose every edge comes back is a root of its own |
 | `dag` | #85 | a φ-node read stays marked, so a second arrival is a loop |
+| `fieldLoop` | #236 | an edge comes back to a φ-node on the way across a field |
 
-Two more graphs are the limits of the theorems: `fieldLoop` is a graph where
-`Graph.of` itself is wrong, and `varLoop` one where it is silent though every
-run agrees. `Graph.wf` and `Graph.exact` leave them out.
+`varLoop` is a limit of the completeness theorem: `Graph.of` is silent on it
+though every run agrees. `Graph.exact` leaves it out.
 -/
 
 namespace Txbypass.Handle
@@ -32,11 +32,11 @@ theorem nested_exact : nested.exact = true := by decide
 of its own, though every run gives `db`. -/
 theorem selfOnly_incomplete :
     nested.of 3 = ⟨0, []⟩ ∧
-    nested.ofF .selfOnly nested.fuel [] 3 = ⟨2, []⟩ ∧
+    nested.ofF .selfOnly nested.fuel [] [] 3 = ⟨2, []⟩ ∧
     ∀ r gs, Run nested [] 3 r gs → r = 0 ∧ gs = [] := by
   have h : nested.of 3 = ⟨0, []⟩ := by decide
   refine ⟨h, by decide, fun r gs hr => ?_⟩
-  have := Graph.handle_sound (g := nested) (by decide) (v := 3) (by rw [h]; decide) hr
+  have := Graph.handle_sound (g := nested) (v := 3) (by rw [h]; decide) hr
   rw [h] at this
   exact this
 
@@ -53,11 +53,11 @@ theorem twoRebinds_exact : twoRebinds.exact = true := by decide
 φ-node of the loop sees `db` and that root, and gives no handle. -/
 theorem noBack_incomplete :
     twoRebinds.of 1 = ⟨0, []⟩ ∧
-    twoRebinds.ofF .noBack twoRebinds.fuel [] 1 = ⟨1, []⟩ ∧
+    twoRebinds.ofF .noBack twoRebinds.fuel [] [] 1 = ⟨1, []⟩ ∧
     ∀ r gs, Run twoRebinds [] 1 r gs → r = 0 ∧ gs = [] := by
   have h : twoRebinds.of 1 = ⟨0, []⟩ := by decide
   refine ⟨h, by decide, fun r gs hr => ?_⟩
-  have := Graph.handle_sound (g := twoRebinds) (by decide) (v := 1) (by rw [h]; decide) hr
+  have := Graph.handle_sound (g := twoRebinds) (v := 1) (by rw [h]; decide) hr
   rw [h] at this
   exact this
 
@@ -78,7 +78,7 @@ def Graph.ofSeen (g : Graph) : Nat → List Nat → Nat → Path × List Nat
       else
         let r := es.foldl (fun (acc : List Path × List Nat) e =>
           ((acc.1 ++ [(g.ofSeen f acc.2 e).1]), (g.ofSeen f acc.2 e).2)) ([], v :: seen)
-        ((Variant.selfOnly.samePhi g r.2 v r.1).getD ⟨v, []⟩, r.2)
+        ((Variant.selfOnly.samePhi g r.2 r.2 v r.1).getD ⟨v, []⟩, r.2)
 
 /-- `q := db.Where("1"); if … { q = q.Where("a") }; if … { q = q.Where("b") }`.
 Node 3 is the φ-node of the first `if`, node 5 that of the second. -/
@@ -94,11 +94,11 @@ theorem seen_incomplete :
     ∀ r gs, Run dag [] 5 r gs → r = 0 ∧ gs = [] := by
   have h : dag.of 5 = ⟨0, []⟩ := by decide
   refine ⟨h, by decide, fun r gs hr => ?_⟩
-  have := Graph.handle_sound (g := dag) (by decide) (v := 5) (by rw [h]; decide) hr
+  have := Graph.handle_sound (g := dag) (v := 5) (by rw [h]; decide) hr
   rw [h] at this
   exact this
 
-/-! ### A field selected inside a loop -/
+/-! ### #236: a field selected inside a loop -/
 
 /-- `n := c.next; for … { m := c; if … { m = n }; n = m.next }`, where `next` has
 the type of `c`. Node 2 is the φ-node of `n`, node 3 that of `m`, node 5
@@ -107,18 +107,19 @@ def fieldLoop : Graph := ⟨[.root, .field 0 7, .phi [1, 5], .phi [0, 2], .copy 
 
 theorem fieldLoop_wf : fieldLoop.fieldFree = false := by decide
 
-/-- `Of` answers `c.next` for `n`, since the edge of `m` that comes back to `n`
-adds nothing, and the field is selected after it. A run goes around the loop
-once, and gives `c.next.next`. This is a bug of `handle.Of`, issue #236, that
-`Graph.fieldFree` leaves out. -/
+/-- Before #236 was fixed, the edge of `m` that comes back to `n` added
+nothing, though `next` is selected on the way from `n` to it. That rule
+answers `c.next` for `n`, and a run goes around the loop once and gives
+`c.next.next`. The rule makes `n` a root of its own, as `Graph.of_sound`
+asks: runs give `c.next` and `c.next.next`. -/
 theorem field_loop_unsound :
-    fieldLoop.of 2 = ⟨0, [7]⟩ ∧ Run fieldLoop [] 2 0 [7, 7] := by
-  refine ⟨by decide, ?_⟩
+    fieldLoop.ofF .acrossField fieldLoop.fuel [] [] 2 = ⟨0, [7]⟩ ∧ fieldLoop.of 2 = ⟨2, []⟩ ∧
+    Run fieldLoop [] 2 0 [7] ∧ Run fieldLoop [] 2 0 [7, 7] := by
   have h1 : Run fieldLoop [] 1 0 ([] ++ [7]) := .field (by simp) rfl (.root rfl)
   have h2 : Run fieldLoop [] 2 0 [7] := .phi (e := 1) (by simp) rfl (by decide) h1
   have h3 : Run fieldLoop [] 3 0 [7] := .phi (e := 2) (by simp) rfl (by decide) h2
   have h5 : Run fieldLoop [] 5 0 ([7] ++ [7]) := .field (by simp) rfl h3
-  exact .phi (e := 5) (by simp) rfl (by decide) h5
+  exact ⟨by decide, by decide, h2, .phi (e := 5) (by simp) rfl (by decide) h5⟩
 
 /-! ### A variable read back through a φ-node -/
 

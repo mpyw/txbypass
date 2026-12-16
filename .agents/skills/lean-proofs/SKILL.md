@@ -20,7 +20,7 @@ The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go
 | `Sound.lean` | `Graph.of_sound`: every run is a run of the root `of` names, followed by its fields. `Graph.handle_sound` |
 | `Scan.lean`, `Complete.lean`, `Spec.lean`, `Exact.lean` | The tools of the completeness proof, and `Graph.ofF_spec`, which says what `of` answers for any way |
 | `Theorems.lean` | `Graph.of_complete`: when every run gives one handle, `of` gives it. `Graph.of_silent`: when `of` answers a φ-node, two runs give two handles |
-| `Counter.lean` | A graph for each rejected rule (#85, #97, #113), and for the two limits of the theorems (#236, #237) |
+| `Counter.lean` | A graph for each rejected rule (#85, #97, #113, #236), and for the limit of completeness (#237) |
 | `Walk.lean` | The walk of `Of` with its memory (`phis`, `leans`, `low`), on a bound above a measure, so it ends on every graph. `Memo` holds the ways of reusing an answer |
 | `WalkRule.lean` | `Graph.walk_none`: the walk that reuses no answer is the rule of `Rule.lean` |
 | `WalkCounter.lean` | A graph for each wrong way to reuse an answer. `depthOnly_off_rule`: reused while only the φ-node it leans on stays at its depth, as before #241, an answer makes two φ-nodes one handle, where the rule and the walk at `main` keep them apart |
@@ -86,7 +86,7 @@ Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`
 
 A theorem is only as good as its hypotheses. `Graph.wf` and `Graph.exact` have clauses that cost something:
 
-* `Graph.fieldFree`: no field is selected inside a loop. Without it `of` is wrong (`field_loop_unsound`, #236).
+* `Graph.fieldFree`: no field is selected inside a loop. Only completeness needs it: across such a field `of` takes no edge for one that comes back, so it may be silent. Soundness holds on every graph. The rule before #236 skipped those edges too, and was wrong (`field_loop_unsound`).
 * `Graph.varFree`: no variable is stored a value that reads it back. Without it `of` is silent (`var_loop_incomplete`, #237).
 * `Graph.live`: every value has a run. A φ-node whose edges only come back around itself has none.
 * `Graph.plain` (bound values): each variable the walk read has no other name. Without it the walk misses a use (`field_alias`, `pointer_alias`, `captured_alias`, #251; `global_alias`, #250).

@@ -308,3 +308,71 @@ func FieldTwiceInLoopCarried(c *Link) {
 		n = nx
 	}
 }
+
+// A field selected on a value that the loop carries is selected again on
+// each pass: n is c.next, then c.next.next, and so on. It is not the handle
+// c.next.db that the begin reads, though m may be n (issue #236).
+func FieldOfCarried(c *Link, t bool) {
+	n := c.next
+	for i := 0; i < 3; i++ {
+		m := c
+		if t {
+			m = n
+		}
+		n = m.next
+	}
+	tx := c.next.db.Begin()
+	n.db.Create(&User{})
+	tx.Commit()
+}
+
+// Me returns l itself. The analyzer does not look into it.
+func (l *Link) Me() *Link { return l }
+
+// As FieldOfCarried, with m starting at a field: n is c.next.next, then a
+// field of it on each pass, never the handle c.next.next.db (issue #236).
+func FieldOfCarriedFromField(c *Link, t bool) {
+	_ = c.next.next.db.Transaction(func(tx *gorm.DB) error {
+		n := c.next.next
+		for i := 0; i < 3; i++ {
+			m := c.next
+			if t {
+				m = n
+			}
+			n = m.next
+		}
+		return n.db.Create(&User{}).Error
+	})
+}
+
+// As FieldOfCarried, through a method call on each side (issue #236).
+func FieldOfCarriedThroughCall(c *Link, t bool) {
+	_ = c.next.db.Transaction(func(tx *gorm.DB) error {
+		n := c.next
+		for i := 0; i < 3; i++ {
+			m := c
+			if t {
+				m = n.Me()
+			}
+			n = m.Me().next
+		}
+		return n.db.Create(&User{}).Error
+	})
+}
+
+// The outer loop carries n = m, and m is a field of n: on the second pass m
+// is c.next.next, not c.next (issue #236).
+func FieldOfCarriedNested(c *Link, k int) {
+	_ = c.next.db.Transaction(func(tx *gorm.DB) error {
+		n := c
+		for i := 0; i < k; i++ {
+			m := n.next
+			for j := 0; j < k; j++ {
+				m = m.Me()
+			}
+			m.db.Create(&User{})
+			n = m
+		}
+		return nil
+	})
+}

@@ -12,35 +12,37 @@ namespace Txbypass.Handle
 
 theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true)
     (hf : g.fieldFree = true) (hvf : g.varFree = true) (hl : g.live = true) :
-    ∀ (f : Nat) (W : List Nat) (v : Nat), Inv g W v → v < g.n →
-      (g.n - W.length) * (g.n + 1) + v + 1 ≤ f → Spec g f W v := by
+    ∀ (f : Nat) (W N : List Nat) (v : Nat), Inv g W N v → v < g.n →
+      (g.n - W.length) * (g.n + 1) + v + 1 ≤ f → Spec g f W N v := by
   intro f
   induction f with
-  | zero => intro W v _ _ h; omega
+  | zero => intro W N v _ _ h; omega
   | succ f ih =>
-    intro W v hI hvn hbd
+    intro W N v hI hvn hbd
     by_cases hvW : v ∈ W
     · -- the value is on the way: a φ-node, since a variable is not met again
       have hk := hI.1 v hvW
       have hphi : ∃ es, g.node v = .phi es := by
         rcases hk with hk | ⟨x, hx⟩
         · exact hk
-        · obtain ⟨y, hy, hry⟩ := hI.2.2.2 v hvW
+        · obtain ⟨y, hy, hry⟩ := hI.2.2.2.1 v hvW
           exact absurd ⟨y, hy, hry⟩ (Graph.varFree_spec hvf hx)
       obtain ⟨es, hn⟩ := hphi
       have hnr : g.node v ≠ .root := by simp [hn]
-      have hout : g.ofF .real (f + 1) W v = ⟨v, []⟩ := by simp [Graph.ofF, hn, hvW]
+      have hout : g.ofF .real (f + 1) W N v = ⟨v, []⟩ := by simp [Graph.ofF, hn, hvW]
       refine ⟨?_, ?_⟩
       · rintro x _ ⟨r, gs, hr', h⟩
         exact absurd (Run.of_mem h hvW hnr).1 (fun e => hr' (e ▸ hvW))
       · intro _ _
-        refine ⟨v, hvW, Graph.isPhi_iff.mpr ⟨es, hn⟩, hout, .cut hvW, ?_⟩
+        have hvN : v ∈ N := Classical.byContradiction fun hvN =>
+          hI.2.2.2.2.2 v hvW hvN (.refl v)
+        refine ⟨v, hvN, Graph.isPhi_iff.mpr ⟨es, hn⟩, hout, .cut hvW, ?_⟩
         intro q' gs' h
         rw [(Run.of_mem h hvW hnr).1]
         exact Nat.le_refl _
     · cases hn : g.node v with
       | root =>
-        have hout : g.ofF .real (f + 1) W v = ⟨v, []⟩ := by simp [Graph.ofF, hn]
+        have hout : g.ofF .real (f + 1) W N v = ⟨v, []⟩ := by simp [Graph.ofF, hn]
         refine ⟨?_, ?_⟩
         · intro x hx _
           have := hx v [] hvW (.root hn)
@@ -50,8 +52,8 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
       | copy x =>
         have hxv := Graph.before_copy hb hn
         have hsucc : x ∈ g.succs v := by simp [Graph.succs, hn, Node.ops]
-        have := ih W x (hI.step hsucc) (by omega) (by omega)
-        have hout : g.ofF .real (f + 1) W v = g.ofF .real f W x := by simp [Graph.ofF, hn]
+        have := ih W N x (hI.step hsucc) (by omega) (by omega)
+        have hout : g.ofF .real (f + 1) W N v = g.ofF .real f W N x := by simp [Graph.ofF, hn]
         unfold Spec at this ⊢
         rw [hout]
         simp only [Run.copy_iff hn hvW]
@@ -59,9 +61,9 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
       | field x i =>
         have hxv := Graph.before_field hb hn
         have hsucc : x ∈ g.succs v := by simp [Graph.succs, hn, Node.ops]
-        have ihx := ih W x (hI.step hsucc) (by omega) (by omega)
-        have hout : g.ofF .real (f + 1) W v = (g.ofF .real f W x).with i := by
-          simp [Graph.ofF, hn]
+        have ihx := ih W [] x (hI.across hf hn) (by omega) (by omega)
+        have hout : g.ofF .real (f + 1) W N v = (g.ofF .real f W [] x).with i := by
+          simp [Graph.ofF, hn, Variant.across]
         unfold Spec
         rw [hout]
         refine ⟨?_, ?_⟩
@@ -84,7 +86,7 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             by_cases hrW : r ∈ W
             · exact hrW
             · exact absurd ⟨r, _, hrW, h⟩ hno
-          obtain ⟨y, hy, hry⟩ := hI.2.2.2 r hrW
+          obtain ⟨y, hy, hry⟩ := hI.2.2.2.1 r hrW
           have := Run.nil_of_reach hf h (Reach.head hy hry)
           simp at this
       | var x =>
@@ -92,10 +94,10 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
         have hxn : x < g.n := Graph.inRange_succ hr hvn hsucc
         have hlen := hI.length_lt hvW hvn
         have hI' := hI.push hsucc (.inr ⟨x, hn⟩) hvW hvn
-        have ihx := ih (v :: W) x hI' hxn (by
+        have ihx := ih (v :: W) (v :: N) x hI' hxn (by
           show (g.n - (W.length + 1)) * (g.n + 1) + x + 1 ≤ f
           exact bound_push hlen hxn hbd)
-        have hout : g.ofF .real (f + 1) W v = g.ofF .real f (v :: W) x := by
+        have hout : g.ofF .real (f + 1) W N v = g.ofF .real f (v :: W) (v :: N) x := by
           simp [Graph.ofF, hn, hvW]
         have hnv : ∀ gs, ¬ Run g (v :: W) x v gs := fun gs h =>
           Graph.varFree_spec hvf hn ⟨x, hsucc, h.reach⟩
@@ -119,7 +121,7 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
               exact hno ⟨r', gs', fun hm => hr' (List.mem_cons_of_mem _ hm), h'⟩)
             ⟨r, gs, h⟩
           have hqv : q ≠ v := by rintro rfl; exact hnv _ hrun
-          have hqW : q ∈ W := (List.mem_cons.mp hqW').resolve_left hqv
+          have hqW : q ∈ N := (List.mem_cons.mp hqW').resolve_left hqv
           refine ⟨q, hqW, hphi, hof, hrun, ?_⟩
           intro q' gs' h'
           have hq'v : q' ≠ v := by rintro rfl; exact hnv _ h'
@@ -129,11 +131,11 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
       | phi es =>
         have hlen := hI.length_lt hvW hvn
         have hk : (∃ es', g.node v = .phi es') ∨ (∃ x, g.node v = .var x) := .inl ⟨es, hn⟩
-        have edge : ∀ e ∈ es, Spec g f (v :: W) e ∧ (∃ r gs, Run g (v :: W) e r gs) := by
+        have edge : ∀ e ∈ es, Spec g f (v :: W) (v :: N) e ∧ (∃ r gs, Run g (v :: W) e r gs) := by
           intro e he
           have hsucc : e ∈ g.succs v := by simp [Graph.succs, hn, Node.ops, he]
           have hen := Graph.inRange_succ hr hvn hsucc
-          refine ⟨ih (v :: W) e (hI.push hsucc hk hvW hvn) hen (by
+          refine ⟨ih (v :: W) (v :: N) e (hI.push hsucc hk hvW hvn) hen (by
             show (g.n - (W.length + 1)) * (g.n + 1) + e + 1 ≤ f
             exact bound_push hlen hen hbd), ?_⟩
           obtain ⟨r, gs, h⟩ := Graph.live_run hl hen
@@ -141,9 +143,9 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
           exact ⟨r', gs', h'⟩
         have iff : ∀ {r gs}, Run g W v r gs ↔ ∃ e ∈ es, Run g (v :: W) e r gs ∧ r ≠ v :=
           fun {_ _} => Run.phi_iff hf hn hvW
-        have hout : g.ofF .real (f + 1) W v =
-            ((Variant.real).samePhi g (v :: W) v
-              (es.map (g.ofF .real f (v :: W)))).getD ⟨v, []⟩ := by
+        have hout : g.ofF .real (f + 1) W N v =
+            ((Variant.real).samePhi g (v :: W) (v :: N) v
+              (es.map (g.ofF .real f (v :: W) (v :: N)))).getD ⟨v, []⟩ := by
           simp [Graph.ofF, hn, hvW]
         have hnotv : ∀ {e r gs}, e ∈ es → Run g (v :: W) e r gs → r ∉ v :: W → r ≠ v ∧ r ∉ W :=
           fun _ _ hr => ⟨fun e => hr (e ▸ List.mem_cons_self),
@@ -158,18 +160,18 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             rcases h0.end_kind with h | h
             · exact absurd h hr0
             · exact h
-          have hskx : (Variant.real).skipped g (v :: W) v x0 = false := by
+          have hskx : (Variant.real).skipped g (v :: N) v x0 = false := by
             have : g.isPhi x0.base = false := by simp [Graph.isPhi, ← hx0b.1, hr0root]
             simp [Variant.skipped, this]
           have hC : ∀ e ∈ es, (∃ r gs, r ∉ v :: W ∧ Run g (v :: W) e r gs) →
-              g.ofF .real f (v :: W) e = x0 := by
+              g.ofF .real f (v :: W) (v :: N) e = x0 := by
             intro e he hCe
             apply (edge e he).1.1 x0 _ hCe
             intro r gs hr h
             have := hnotv he h hr
             exact hx0 r gs this.2 (iff.mpr ⟨e, he, h, this.1⟩)
-          have hall : ∀ q ∈ es.map (g.ofF .real f (v :: W)),
-              (Variant.real).skipped g (v :: W) v q = true ∨ q = x0 := by
+          have hall : ∀ q ∈ es.map (g.ofF .real f (v :: W) (v :: N)),
+              (Variant.real).skipped g (v :: N) v q = true ∨ q = x0 := by
             intro q hq
             obtain ⟨e, he, rfl⟩ := List.mem_map.mp hq
             by_cases hCe : ∃ r gs, r ∉ v :: W ∧ Run g (v :: W) e r gs
@@ -177,13 +179,13 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             · obtain ⟨q', hq'W, hq'phi, hq'eq, _⟩ := (edge e he).1.2 hCe (edge e he).2
               rw [hq'eq]
               simp [Variant.skipped, hq'phi, hq'W]
-          have hmem : x0 ∈ es.map (g.ofF .real f (v :: W)) :=
+          have hmem : x0 ∈ es.map (g.ofF .real f (v :: W) (v :: N)) :=
             List.mem_map.mpr ⟨e0, he0, hC e0 he0 ⟨r0, gs0, fun hm => by
               rcases List.mem_cons.mp hm with rfl | hm
               · exact hne0 rfl
               · exact hr0 hm, h0'⟩⟩
           obtain ⟨⟨p, back⟩, hscan, hs'⟩ :=
-            Variant.scan_uniform hskx _ (none, none) (Or.inl rfl) hall
+            Variant.scan_uniform (way := v :: W) hskx _ (none, none) (Or.inl rfl) hall
           have hp : p = some x0 := hs' (Or.inl hmem)
           subst hp
           simp [Variant.samePhi, hscan]
@@ -192,20 +194,20 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             rintro e he ⟨r, gs, hr, h⟩
             have := hnotv he h hr
             exact hno ⟨r, gs, this.2, iff.mpr ⟨e, he, h, this.1⟩⟩
-          have hedge : ∀ e ∈ es, ∃ q ∈ v :: W, g.isPhi q = true ∧
-              g.ofF .real f (v :: W) e = ⟨q, []⟩ ∧ Run g (v :: W) e q [] ∧
+          have hedge : ∀ e ∈ es, ∃ q ∈ v :: N, g.isPhi q = true ∧
+              g.ofF .real f (v :: W) (v :: N) e = ⟨q, []⟩ ∧ Run g (v :: W) e q [] ∧
               ∀ q' gs', Run g (v :: W) e q' gs' → (v :: W).idxOf q' ≤ (v :: W).idxOf q :=
             fun e he => (edge e he).1.2 (hnoe e he) (edge e he).2
-          have hall : ∀ q ∈ es.map (g.ofF .real f (v :: W)),
-              (Variant.real).skipped g (v :: W) v q = true := by
+          have hall : ∀ q ∈ es.map (g.ofF .real f (v :: W) (v :: N)),
+              (Variant.real).skipped g (v :: N) v q = true := by
             intro q hq
             obtain ⟨e, he, rfl⟩ := List.mem_map.mp hq
             obtain ⟨q', hq'W, hq'phi, hq'eq, _⟩ := hedge e he
             rw [hq'eq]
             simp [Variant.skipped, hq'phi, hq'W]
           obtain ⟨⟨p, back⟩, hscan, hfst, hall2, _, hsrc⟩ :=
-            Variant.scan_back (var := .real) (g := g) (way := v :: W) (v := v)
-              (es.map (g.ofF .real f (v :: W))) (none, none) hall
+            Variant.scan_back (var := .real) (g := g) (way := v :: W) (near := v :: N) (v := v)
+              (es.map (g.ofF .real f (v :: W) (v :: N))) (none, none) hall
           have hp : p = none := hfst
           subst hp
           -- the run of v ends at a value of the way
@@ -217,10 +219,10 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
           obtain ⟨q1, hq1W', hq1phi, hq1eq, _, hq1max⟩ := hedge e1 he1
           have hidx1 := hq1max r1 gs1 h1'
           rw [List.idxOf_cons_ne' hne1] at hidx1
-          obtain ⟨b, hb, hle1⟩ := hall2 (g.ofF .real f (v :: W) e1) (List.mem_map_of_mem he1)
+          obtain ⟨b, hb, hle1⟩ := hall2 (g.ofF .real f (v :: W) (v :: N) e1) (List.mem_map_of_mem he1)
           rw [hq1eq] at hle1
           simp only at hb hle1
-          obtain ⟨eb, heb, hbeq⟩ : ∃ eb ∈ es, g.ofF .real f (v :: W) eb = b := by
+          obtain ⟨eb, heb, hbeq⟩ : ∃ eb ∈ es, g.ofF .real f (v :: W) (v :: N) eb = b := by
             rcases hsrc b hb with h | h
             · exact List.mem_map.mp h
             · simp at h
@@ -231,16 +233,16 @@ theorem Graph.ofF_spec {g : Graph} (hb : g.before = true) (hr : g.inRange = true
             rintro rfl
             simp at hle1
             omega
-          have hqbW : qb ∈ W := (List.mem_cons.mp hqbW').resolve_left hqbv
-          have hres : ((Variant.real).samePhi g (v :: W) v
-              (es.map (g.ofF .real f (v :: W)))).getD ⟨v, []⟩ = ⟨qb, []⟩ := by
+          have hqbW : qb ∈ N := (List.mem_cons.mp hqbW').resolve_left hqbv
+          have hres : ((Variant.real).samePhi g (v :: W) (v :: N) v
+              (es.map (g.ofF .real f (v :: W) (v :: N)))).getD ⟨v, []⟩ = ⟨qb, []⟩ := by
             simp [Variant.samePhi, hscan, hb, hqbv]
           refine ⟨qb, hqbW, hqbphi, hres, iff.mpr ⟨eb, heb, hqbrun, hqbv⟩, ?_⟩
           intro q' gs' h'
           obtain ⟨e', he', h'', hne'⟩ := iff.mp h'
           obtain ⟨q2, _, _, hq2eq, _, hq2max⟩ := hedge e' he'
           have hm := hq2max q' gs' h''
-          obtain ⟨b', hb', hle'⟩ := hall2 (g.ofF .real f (v :: W) e') (List.mem_map_of_mem he')
+          obtain ⟨b', hb', hle'⟩ := hall2 (g.ofF .real f (v :: W) (v :: N) e') (List.mem_map_of_mem he')
           rw [hq2eq] at hle'
           simp only at hb' hle'
           rw [hb] at hb'
