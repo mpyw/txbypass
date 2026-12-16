@@ -6,15 +6,14 @@
 //
 // The model is composed in this test, from the per-component models of
 // proof/Main.lean. While it writes a function, the generator lays it out as
-// the model takes it: the blocks of the function for "region" and "stored",
-// the blocks of a range-over-func body for "body", the values of h and g for
+// the model takes it: the blocks of the function for "region", with the
+// stores of err and its checks, the blocks of a range-over-func body for "body", the values of h and g for
 // "walk", and the helpers for "closer". The layout is read from the source the
 // generator writes, not from the SSA, so the test does not share the
 // analyzer's reading of it. A use of a handle is reported exactly when the
 // rule of "walk" gives it the handle the begin was called on, and the
 // transaction is open there: "region" says so, with the ends that "closer"
-// and "body" find and the failed edges of the error checks that "stored"
-// finds. A use in a range-over-func body needs both "body" and "region" to
+// and "body" find. A use in a range-over-func body needs both "body" and "region" to
 // say so, at the use and where the body is made.
 //
 // Composing the model in Lean for whole programs would restate the
@@ -86,15 +85,14 @@ const (
 	diffOther
 )
 
-// diffBlock is a block as "region", "stored" and "body" take it.
+// diffBlock is a block as "region" and "body" take it.
 type diffBlock struct {
 	instrs []diffInstr
-	mem    [][]any
 	succs  []int
 	preds  []int
-	// check is the load of err that the block ends in a check of, and op
-	// the comparison. "stored" says whether it is the begin's error.
-	check *diffCheck
+	// check is the comparison of err with nil that the block ends in, if
+	// any: "!=" or "==".
+	check string
 	// exit is the way out of a block of a body, as "body" names it.
 	exit string
 }
@@ -105,11 +103,6 @@ type diffBlock struct {
 type diffInstr struct {
 	kind string // begin, ends, exit, other, helper, range
 	key  int
-}
-
-type diffCheck struct {
-	query int
-	op    string
 }
 
 type diffGraph struct {
@@ -149,7 +142,6 @@ type diffFunc struct {
 	anchor  [2]int
 	nodes   []*diffNode
 	helpers [][][]any
-	queries []int
 	//declscope:shared // the oracle runs them
 	sites []diffSite
 	//declscope:shared // the oracle requires a floor of each
@@ -190,7 +182,6 @@ type diffGen struct {
 	pending map[*diffBlock][][2]int
 	loops   []diffLoop
 	depth   int // loops, a range's body included, around the statement
-	nextVal int
 	// What the function has, and where the generator is.
 	named, beginLoop, hasTx, inBody, ranged, gotos bool
 	helpers                                        int
@@ -368,8 +359,7 @@ func (d *diffGen) stmt(depth int) {
 		d.write(depth, "defer "+x+`.Exec("")`)
 	case k < 11 && d.hasTx && !d.inBody:
 		d.write(depth, "err = fail()")
-		d.nextVal++
-		d.blk().mem = append(d.blk().mem, []any{"store", 0, d.nextVal})
+		d.instr("store", 0)
 	case k < 13 && d.hasTx && !d.inBody && deep:
 		op := "!="
 		if d.rng.IntN(3) == 0 {
@@ -378,10 +368,7 @@ func (d *diffGen) stmt(depth int) {
 		if len(d.blk().preds) > 1 {
 			d.f.shapes["error check on a join"] = true
 		}
-		d.nextVal++
-		d.blk().mem = append(d.blk().mem, []any{"load", 0, d.nextVal})
-		d.blk().check = &diffCheck{query: d.nextVal, op: op}
-		d.f.queries = append(d.f.queries, d.nextVal)
+		d.blk().check = op
 		d.write(depth, "if err "+op+" nil {")
 		d.branch(depth)
 	case k < 15 && deep:
@@ -585,7 +572,6 @@ func diffWrite(rng *rand.Rand, name string, line int, capture bool) *diffFunc {
 			d.write(depth, "_, _ = tx, err")
 		}
 		d.instr("begin", 0)
-		d.blk().mem = append(d.blk().mem, []any{"store", 0, 0})
 		d.hasTx = true
 	}
 	if d.beginLoop {
@@ -637,7 +623,7 @@ func diffWrite(rng *rand.Rand, name string, line int, capture bool) *diffFunc {
 
 // diffRegion is the "region" request for f, once closer and body have
 // answered.
-func diffRegion(g *diffGraph, ends func(diffInstr) bool, stored map[int]bool) []map[string]any {
+func diffRegion(g *diffGraph, ends func(diffInstr) bool) []map[string]any {
 	var blocks []map[string]any
 	for _, b := range g.blocks {
 		instrs := []string{}
@@ -654,8 +640,8 @@ func diffRegion(g *diffGraph, ends func(diffInstr) bool, stored map[int]bool) []
 			}
 		}
 		var failed any
-		if b.check != nil && stored[b.check.query] {
-			failed = map[string]int{"!=": 0, "==": 1}[b.check.op]
+		if b.check != "" {
+			failed = map[string]int{"!=": 0, "==": 1}[b.check]
 		}
 		blocks = append(blocks, map[string]any{"instrs": instrs, "succs": diffInts(b.succs), "preds": diffInts(b.preds), "failed": failed})
 	}
@@ -669,19 +655,6 @@ func diffInts(s []int) []int {
 	}
 
 	return s
-}
-
-func diffMem(g *diffGraph) []map[string]any {
-	var blocks []map[string]any
-	for _, b := range g.blocks {
-		mem := b.mem
-		if mem == nil {
-			mem = [][]any{}
-		}
-		blocks = append(blocks, map[string]any{"instrs": mem, "succs": diffInts(b.succs), "preds": diffInts(b.preds)})
-	}
-
-	return blocks
 }
 
 // diffAnalyze runs the analyzer on the module in dir, and returns its
@@ -760,11 +733,11 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 
 	// The first round: everything the region of a function waits on.
 	var requests []map[string]any
-	type asked struct{ closer, body, stored, walk int }
+	type asked struct{ closer, body, walk int }
 	idx := make([]asked, len(funcs))
 	for i, p := range funcs {
 		f := p.f
-		idx[i] = asked{-1, -1, -1, -1}
+		idx[i] = asked{-1, -1, -1}
 		if len(f.helpers) > 0 {
 			qs := rng.Perm(len(f.helpers))
 			idx[i].closer = len(requests)
@@ -780,10 +753,8 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 				exits = append(exits, exit)
 			}
 			idx[i].body = len(requests)
-			requests = append(requests, map[string]any{"fn": "body", "blocks": diffRegion(f.body, func(diffInstr) bool { return false }, nil), "exits": exits})
+			requests = append(requests, map[string]any{"fn": "body", "blocks": diffRegion(f.body, func(diffInstr) bool { return false }), "exits": exits})
 		}
-		idx[i].stored = len(requests)
-		requests = append(requests, map[string]any{"fn": "stored", "blocks": diffMem(&f.outer), "acc": []int{0}, "queries": diffInts(f.queries)})
 		idx[i].walk = len(requests)
 		requests = append(requests, map[string]any{"fn": "walk", "nodes": f.nodes})
 	}
@@ -797,7 +768,6 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 	}
 	bodies := make([]*bodyAnswer, len(funcs))
 	ends := make([]func(diffInstr) bool, len(funcs))
-	stored := make([]map[int]bool, len(funcs))
 	handles := make([][]bool, len(funcs))
 	var second []map[string]any
 	for i, p := range funcs {
@@ -840,18 +810,6 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 
 			return yieldEnds
 		}
-		var st struct {
-			Wf     bool   `json:"wf"`
-			Stored []bool `json:"stored"`
-		}
-		diffDecode(t, answers[idx[i].stored], &st)
-		if !st.Wf {
-			t.Fatalf("%s.%s: the stores of err fail Graph.wf\n%s", p.pkg, f.name, f.src)
-		}
-		stored[i] = make(map[int]bool)
-		for j, q := range f.queries {
-			stored[i][q] = st.Stored[j]
-		}
 		var walk struct {
 			Rule  []json.RawMessage `json:"rule"`
 			Exact bool              `json:"exact"`
@@ -864,7 +822,7 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 		for _, r := range walk.Rule {
 			handles[i] = append(handles[i], string(r) == db)
 		}
-		second = append(second, map[string]any{"fn": "region", "start": "closed", "blocks": diffRegion(&f.outer, ends[i], stored[i])})
+		second = append(second, map[string]any{"fn": "region", "start": "closed", "blocks": diffRegion(&f.outer, ends[i])})
 	}
 	regions := leanmodel.Ask(t, second)
 	t.Logf("the Lean model took %v", time.Since(modeled))

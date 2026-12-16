@@ -16,17 +16,22 @@ open Txbypass.Region
 def instrOf : String → Except String Instr
   | "begin" => .ok .begin
   | "ends" => .ok .ends
+  | "store" => .ok .store
+  | "requires" => .ok .requires
   | "exit" => .ok .exit
   | "other" => .ok .other
   | other => .error s!"unknown instruction {other}"
 
+/-- The state at the entry: open in a body, closed in the begin's function,
+with `err` holding another error. -/
 def stateOf : String → Except String State
-  | "dead" => .ok .dead
-  | "open" => .ok .opened
-  | "closed" => .ok .closed
-  | other => .error s!"unknown state {other}"
+  | "open" => .ok (.opened false)
+  | "closed" => .ok (.closed false false)
+  | other => .error s!"unknown start {other}"
 
-def stateName : State → String
+/-- The status of a state, as Go names it. -/
+def stateName (s : State) : String :=
+  match s.status with
   | .dead => "dead"
   | .opened => "open"
   | .closed => "closed"

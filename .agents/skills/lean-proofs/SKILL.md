@@ -29,12 +29,12 @@ The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region
 
 | File | Holds |
 | --- | --- |
-| `Model.lean` | Blocks, edges, the begin, ends, `exit` (the `Panic` after a call that never returns), the failed edge of `err != nil`. `Graph.wf`, the decidable shape of the SSA |
+| `Model.lean` | Blocks, edges, the begin, ends, a store of another error in `err`, a call that requires it set, `exit` (the `Panic` after a call that never returns), the failed edge of `err != nil`. `State`: dead, or open or closed with whether `err` holds the begin's error on every path (and on every closed path). `Graph.wf`, the decidable shape of the SSA |
 | `Solve.lean` | The port of `solve`: passes over `Blocks[1:]` from `dead`, and the state before each instruction. `Variant` holds the rules without a guard |
-| `Path.lean` | What a path from the entry is, and `Opens`, apart from the rule |
-| `Ends.lean` | `Graph.solve_ends`: at most `2 * (n - 1) + 1` passes, for any graph |
-| `Exact.lean` | `Graph.inside_iff` and `Graph.closed_iff`: open, and closed, exactly as on every path from the entry |
-| `Counter.lean` | A graph for each guard: open on some path, the failed edge, the start state `dead`, a call that never returns |
+| `Path.lean` | What a path from the entry is, the run on it (`Run.after`), `Takes` (no check on it sees the begin's error set) and `Opens`, apart from the rule |
+| `Ends.lean` | `Graph.solve_ends`: at most `4 * (n - 1) + 1` passes, for any graph |
+| `Exact.lean` | `Graph.inside_iff`, `Graph.closed_iff` and `Graph.dead_iff`: open, closed and dead exactly as on the paths from the entry that take part. The proof goes through the state of a set of runs (`absOf`, `step_absOf`) |
+| `Counter.lean` | A graph for each guard: open on some path, the failed edge, the failed edge for each path (#261), the paths left open after a closed path drops, the start state `dead`, a call that never returns |
 | `Body.lean` | The body of a range over a function: the way out each return takes (`Exit`), the ports of `InsideBody`, `endsIteration`, `YieldGoesOn` and the closer's `yieldEnds`, and the runs of the loop |
 | `BodyExact.lean` | `Body.inside_iff`: `InsideBody` is exact against the runs of the loop. `Body.yieldEnds_iff`: `yieldEnds` is exact against the runs after which the function goes on (the iterator stops, a `break`, a `goto`) |
 | `BodyCounter.lean` | A body for each wrong rule: no second solve, a use read at the closure (#109), every end counted (#98), a `break` read as a `return` (#110, #123), and the run a helper must count (#111) |

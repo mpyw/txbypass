@@ -308,16 +308,22 @@ control "the check that a value is on no cycle does not check the closure" proof
 # slip in internal/region/region.go, made in the port: a theorem about the
 # region is false of it.
 control "the join of open and closed is open" proof/Txbypass/Region/Solve.lean \
-    's/  else if var = \.someJoin then \.opened\n  else \.closed/  else .opened/' \
+    "s/\| \.opened h, \.closed h' c => if var = \.someJoin then \.opened \(h && h'\) else \.closed \(h && h'\) c/| .opened h, .closed h' c => .opened (h \&\& h')/" \
     ./proof/verify.sh
 control "an end does not close the transaction" proof/Txbypass/Region/Solve.lean \
-    's/\| \.ends, s => if s = \.opened then \.closed else s/| .ends, s => s/' \
+    's/\| \.ends, \.opened h => \.closed h h/| .ends, .opened h => .opened h/' \
     ./proof/verify.sh
 control "every edge from an error check is the failed one" proof/Txbypass/Region/Solve.lean \
     's/ ∧ g\.failedEdge p b = true then/ then/' \
     ./proof/verify.sh
 control "the blocks after the entry start closed" proof/Txbypass/Region/Solve.lean \
-    's/else if var = \.startClosed then \.closed else \.dead/else .closed/' \
+    's/else if var = \.startClosed then \.closed false false else \.dead/else .closed false false/' \
+    ./proof/verify.sh
+control "a check that sees the begin's error on every closed path leaves the point closed" proof/Txbypass/Region/Solve.lean \
+    's/if c ∧ var ≠ \.keepClosed then \.opened false/if false = true then .opened false/' \
+    ./proof/verify.sh
+control "a store leaves err holding the begin's error" proof/Txbypass/Region/Solve.lean \
+    's/\| \.store, \.opened _ => \.opened false/| .store, .opened h => .opened h/' \
     ./proof/verify.sh
 
 # What a path is, in proof/Txbypass/Region/Path.lean, and the shape of the
@@ -325,11 +331,11 @@ control "the blocks after the entry start closed" proof/Txbypass/Region/Solve.le
 control "a path goes on after a call that never returns" proof/Txbypass/Region/Path.lean \
     's/ → Instr\.exit ∉ \(g\.blk p\)\.instrs →\n/ →\n/' \
     ./proof/verify.sh
-control "well-formedness lets a block that never returns have a successor" proof/Txbypass/Region/Model.lean \
-    's/\(!decide \(Instr\.exit ∈ \(g\.blk b\)\.instrs\) \|\| \(g\.blk b\)\.succs\.isEmpty\)/true/' \
+control "a run where the check sees the begin's error takes part" proof/Txbypass/Region/Path.lean \
+    's/\| \.edge true, r => if r\.holds then none else some r/| .edge true, r => some r/' \
     ./proof/verify.sh
-control "well-formedness lets the begin sit in a block no path reaches" proof/Txbypass/Region/Model.lean \
-    's/\(!decide \(Instr\.begin ∈ \(g\.blk b\)\.instrs\) \|\| g\.reached b\)/true/' \
+control "well-formedness lets a block that never returns have a successor" proof/Txbypass/Region/Model.lean \
+    's/!decide \(Instr\.exit ∈ \(g\.blk b\)\.instrs\) \|\| \(g\.blk b\)\.succs\.isEmpty\)/true)/' \
     ./proof/verify.sh
 
 # region.solve itself. Each bug is a plausible slip in
@@ -337,22 +343,28 @@ control "well-formedness lets the begin sit in a block no path reaches" proof/Tx
 # generated function.
 solvediff=(go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region)
 control "Go: the join of open and closed is open" internal/region/region.go \
-    's/(if b == dead \|\| a == b \{\n\t\treturn a\n\t\}\n)\treturn closed/$1\treturn open/' \
+    's/case a\.status == open:\n\t\treturn state\{closed, meet\(a\.all, b\.all\), b\.closedAll\}/case a.status == open:\n\t\treturn state{open, meet(a.all, b.all), nil}/' \
     "${solvediff[@]}"
 control "Go: the failed edge of err != nil is the false one" internal/region/region.go \
     's/cmp\.Op == token\.NEQ && b == p\.Succs\[0\]/cmp.Op == token.NEQ \&\& b == p.Succs[1]/' \
     "${solvediff[@]}"
-control "Go: the failed edge is closed only when already closed" internal/region/region.go \
-    's/if s == open && r\.failed\(p, b\)/if s == closed \&\& r.failed(p, b)/' \
+control "Go: a check drops the paths only where err holds the begin's error on every path, those that take no part included, as before #261" internal/region/region.go \
+    's/if v, set := check\(p, b\); set \{/if v, set := check(p, b); set \&\& Stored(v, r.isBeginErr) {/' \
+    "${solvediff[@]}"
+control "Go: a check that sees the begin's error on every closed path leaves the point closed" internal/region/region.go \
+    's/case s\.status == closed && s\.closedAll\[v\]:/case false:/' \
+    "${solvediff[@]}"
+control "Go: a store leaves err holding the begin's error" internal/region/region.go \
+    's/(case \*ssa\.Store:\n\t\treturn )s\.with\(r\.key\(instr\.Addr\), r\.key\(instr\.Val\)\)/${1}s/' \
     "${solvediff[@]}"
 control "Go: the blocks after the entry start closed" internal/region/region.go \
-    's/r\.entry\[b\] = dead/r.entry[b] = closed/' \
+    's/r\.entry\[b\] = state\{status: dead\}/r.entry[b] = state{status: closed}/' \
     "${solvediff[@]}"
 control "Go: solve stops after one pass" internal/region/region.go \
     's/\t\t\t\tchanged = true\n/\t\t\t\tchanged = false\n/' \
     "${solvediff[@]}"
 control "Go: the state of an instruction is taken after it" internal/region/region.go \
-    's/(\t\t\t)r\.at\[instr\] = s\n\t\t\ts = r\.step\(instr, s\)/$1s = r.step(instr, s)\n$1r.at[instr] = s/' \
+    's/(\t\t\t)r\.at\[instr\] = s\.status\n\t\t\ts = r\.step\(instr, s\)/$1s = r.step(instr, s)\n$1r.at[instr] = s.status/' \
     "${solvediff[@]}"
 control "Go: a block joins only its first predecessor" internal/region/region.go \
     's/for _, p := range b\.Preds \{/for _, p := range b.Preds[:1] {/' \
@@ -468,7 +480,7 @@ control "Go: YieldGoesOn reads only the block of the end" internal/program/progr
 
 # The port, in proof/Txbypass/Region/Body.lean.
 control "the port of endsIteration reads the state open" proof/Txbypass/Region/Body.lean \
-    's/\(\(bd\.g\.blk r\)\.instrs\.length - 1\) == \.closed/((bd.g.blk r).instrs.length - 1) == .opened/' \
+    's/\(\(bd\.g\.blk r\)\.instrs\.length - 1\)\)\.status == \.closed/((bd.g.blk r).instrs.length - 1)).status == .opened/' \
     ./proof/verify.sh
 control "the port takes a break or a goto for a return" proof/Txbypass/Region/Body.lean \
     's/\| \.jump => var != \.jumpAsRet/| .jump => false/' \
@@ -628,7 +640,7 @@ control "Go: a deferred call ends the transaction where it is written" internal/
     's/if _, ok := instr\.\(\*ssa\.Defer\); ok \{/if _, ok := instr.(*ssa.Defer); ok \&\& false {/' \
     "${analyzerdiff[@]}"
 control "Go: the region reads the begin's error only as the value itself, not through a variable in memory" internal/region/region.go \
-    's/return Stored\(v, r\.isBeginErr\)/return r.isBeginErr(v)/' \
+    's/(case \*ssa\.UnOp:\n\t\tif instr\.Op == token\.MUL) \{/$1 \&\& false {/' \
     "${analyzerdiff[@]}"
 
 # The oracle. TestAnalyzerAgreesWithRuns runs generated functions on stub

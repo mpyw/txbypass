@@ -293,7 +293,7 @@ func (r *Region) edge(p, b *ssa.BasicBlock) state {
 	if s.status == dead {
 		return s
 	}
-	if v, set := r.check(p, b); set {
+	if v, set := check(p, b); set {
 		s = s.failed(r.key(v))
 	}
 	// The φ-nodes read the edge all at once, so each reads s.
@@ -321,7 +321,7 @@ func (r *Region) step(instr ssa.Instruction, s state) state {
 	case r.endsAt(instr):
 		return state{closed, s.all, s.all}
 	}
-	if v, ok := r.requiresFailure(instr); ok {
+	if v, ok := requiresFailure(instr); ok {
 		return s.failed(r.key(v))
 	}
 	switch instr := instr.(type) {
@@ -358,7 +358,7 @@ var requireFailures = map[string]bool{
 // goes on only when it is set, so where it is the begin's error, the begin
 // failed. The error is argument 1 of the function, after t, and of the
 // method, after the receiver.
-func (r *Region) requiresFailure(instr ssa.Instruction) (ssa.Value, bool) {
+func requiresFailure(instr ssa.Instruction) (ssa.Value, bool) {
 	call, ok := instr.(*ssa.Call)
 	if !ok {
 		return nil, false
@@ -387,7 +387,7 @@ func (r *Region) endsAt(instr ssa.Instruction) bool {
 // check reads the comparison with nil that p ends in, if any: the value
 // compared, and whether the edge to b is taken when it is set. That is the
 // true edge of "v != nil", and the false edge of "v == nil".
-func (r *Region) check(p, b *ssa.BasicBlock) (v ssa.Value, set bool) {
+func check(p, b *ssa.BasicBlock) (v ssa.Value, set bool) {
 	cond, ok := p.Instrs[len(p.Instrs)-1].(*ssa.If)
 	if !ok {
 		return nil, false

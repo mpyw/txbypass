@@ -11,8 +11,10 @@
 // one for every choice of cond(), fail() and the steps of an iterator, up to
 // a budget of choices. At each use of a handle, the stub records whether
 // the handle is the one the last begin was called on, while that
-// transaction is open. A use is a true report when every run that reaches
-// it does so. A value built on the handle, as &Repo{DB: db}, is a true
+// transaction is open, and whether the code saw that begin fail. A run
+// where it did takes no part: no transaction began there. A use is a true
+// report when some run reaches it, and every run that reaches it and takes
+// part does so on the outer handle, inside the transaction. A value built on the handle, as &Repo{DB: db}, is a true
 // report when some run runs a statement through it inside the transaction.
 //
 // It runs generated code only. Run it where a program may run: locally, in
@@ -68,19 +70,16 @@ var oracleCeilings = map[string]struct {
 	// A load of q, a variable with one store in a loop, is read as that
 	// store's value, though it may hold an earlier iteration's.
 	"false q": {"#257", 37},
-	// A check of err in a loop that another error reaches is no failed
-	// edge, so a use only a failed begin reaches is reported.
-	"false failed": {"#261", 19},
 	// q is stored a φ-node that may read q back, so a value that loads it
 	// is a root of its own.
 	"missed q": {"#237", 1},
 	// A variable a literal captures and that is written more than once is
 	// a root of its own (design/rules.md, "Handles").
-	"missed captured": {"by design: a variable in memory written twice", 150},
+	"missed captured": {"by design: a variable in memory written twice", 139},
 	// The analyzer reads the paths of the graph, and some no run takes: a
 	// check of err that contradicts one before it, or a helper that never
 	// returns, as one of a ring that calls itself whatever cond() says.
-	"missed": {"by design: a path no run takes", 69},
+	"missed": {"by design: a path no run takes", 14},
 }
 
 // oracleSite is a use of a handle, at the line and column the analyzer
@@ -591,20 +590,23 @@ func oracleRun(t *testing.T, bin string, budget int, keys []string) map[string]o
 }
 
 // oracleWrong reports whether the runs show the analyzer's answer at a site
-// wrong. A use reported is wrong when a run reaches it outside the
-// transaction or on another handle, and one not reported when every run
-// that reaches it, one at least, is inside on the outer handle. A value
+// wrong. A run that reaches a use after the code saw the begin fail takes
+// no part. A use reported is wrong when a run that takes part reaches it
+// outside the transaction or on another handle, or only runs that take no
+// part reach it. One
+// not reported is wrong when every run that takes part and reaches it, one
+// at least, is inside on the outer handle. A value
 // built on the handle is wrong when reported exactly when no run runs a
 // statement through it inside the transaction.
 func oracleWrong(s oracleSite, reported bool, r oracleReport) bool {
 	if s.built {
 		return reported != (r.Built[s.key()] > 0)
 	}
-	u, reached := r.Uses[s.key()]
+	u := r.Uses[s.key()]
 	if reported {
-		return u[1]+u[2] > 0
+		return u[2] > 0 || u[0] == 0 && u[1] > 0
 	}
-	return reached && u[1]+u[2] == 0
+	return u[0] > 0 && u[2] == 0
 }
 
 // oracleLine is the text of the line of s.
@@ -741,9 +743,6 @@ func TestAnalyzerAgreesWithRuns(t *testing.T) {
 				kind = "false"
 			}
 			name := kind + " " + s.tag
-			if u := r.Uses[s.key()]; got && !s.built && u[2] == 0 {
-				name = "false failed"
-			}
 			if _, ok := oracleCeilings[name]; !ok {
 				name = kind
 			}

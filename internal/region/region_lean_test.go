@@ -32,7 +32,7 @@ const (
 	leanPackages   = 20
 	leanPerPackage = 100
 	// leanMinPerShape is how many compared functions each shape needs.
-	// Observed: at least 795, for a join after an error check.
+	// Observed: at least 448, for a check that another error reaches.
 	leanMinPerShape = 400
 	// leanMaxSkipped is how many functions may lose their begin to the
 	// builder, which deletes a begin after a return. Observed: 0.
@@ -50,6 +50,7 @@ func end(*Tx)            {}
 func use(*Tx)            {}
 func step()              {}
 func cond() bool         { return false }
+func fail() error        { return nil }
 func fatal()             { panic(0) }
 `
 
@@ -95,11 +96,13 @@ func (g *leanGen) block(depth, loops int, hasTx bool) {
 
 func (g *leanGen) stmt(depth, loops int, hasTx bool) {
 	deep := depth < 4
-	switch k := g.rng.IntN(10); {
+	switch k := g.rng.IntN(11); {
 	case k < 2 && hasTx:
 		g.line(depth, "end(tx)")
 	case k < 3 && hasTx:
 		g.line(depth, "use(tx)")
+	case k == 10 && hasTx:
+		g.line(depth, "err = fail()")
 	case k < 5 && hasTx && deep:
 		op := "!="
 		if g.rng.IntN(3) == 0 {
@@ -173,14 +176,17 @@ type leanCase struct {
 	begin  *ssa.Call
 	err    ssa.Value
 	ends   map[ssa.Instruction]bool
+	stores map[ssa.Instruction]bool
 	blocks []map[string]any
 	shapes []string
 }
 
-// leanRead reads fn's blocks as the Lean model takes them. It finds the
-// failed edge of a check of the begin's error on its own, not with failed.
+// leanRead reads fn's blocks as the Lean model takes them, with err as one
+// variable: a call of fail stores another error in it, and every comparison
+// with nil is a check of it, since the generator compares nothing else. It
+// does not read the φ-nodes of err, which solve follows.
 func leanRead(p *ssa.Package, fn *ssa.Function) *leanCase {
-	c := &leanCase{name: fn.Name(), fn: fn, ends: make(map[ssa.Instruction]bool)}
+	c := &leanCase{name: fn.Name(), fn: fn, ends: make(map[ssa.Instruction]bool), stores: make(map[ssa.Instruction]bool)}
 	for _, b := range fn.Blocks {
 		for _, instr := range b.Instrs {
 			call, ok := instr.(*ssa.Call)
@@ -192,6 +198,8 @@ func leanRead(p *ssa.Package, fn *ssa.Function) *leanCase {
 				c.begin = call
 			case p.Func("end"):
 				c.ends[instr] = true
+			case p.Func("fail"):
+				c.stores[instr] = true
 			}
 		}
 	}
@@ -208,7 +216,7 @@ func leanRead(p *ssa.Package, fn *ssa.Function) *leanCase {
 			"instrs": c.instrs(b),
 			"succs":  leanIndices(b.Succs),
 			"preds":  leanIndices(b.Preds),
-			"failed": c.failedSucc(b),
+			"failed": leanFailedSucc(b),
 		})
 	}
 	c.shapes = c.shapesOf(p)
@@ -224,6 +232,8 @@ func (c *leanCase) instrs(b *ssa.BasicBlock) []string {
 			out = append(out, "begin")
 		case c.ends[instr]:
 			out = append(out, "ends")
+		case c.stores[instr]:
+			out = append(out, "store")
 		default:
 			if _, ok := instr.(*ssa.Panic); ok {
 				out = append(out, "exit")
@@ -245,11 +255,11 @@ func leanIndices(bs []*ssa.BasicBlock) []int {
 	return out
 }
 
-// failedSucc is the place in b.Succs of the edge taken when the begin's
-// error is set, or nil.
-func (c *leanCase) failedSucc(b *ssa.BasicBlock) any {
+// leanFailedSucc is the place in b.Succs of the edge taken when err is set, or
+// nil.
+func leanFailedSucc(b *ssa.BasicBlock) any {
 	cond, ok := b.Instrs[len(b.Instrs)-1].(*ssa.If)
-	if !ok || c.err == nil {
+	if !ok {
 		return nil
 	}
 	cmp, ok := cond.Cond.(*ssa.BinOp)
@@ -260,7 +270,7 @@ func (c *leanCase) failedSucc(b *ssa.BasicBlock) any {
 		k, ok := v.(*ssa.Const)
 		return ok && k.IsNil()
 	}
-	if compared := cmp.X == c.err && isNil(cmp.Y) || cmp.Y == c.err && isNil(cmp.X); !compared {
+	if !isNil(cmp.X) && !isNil(cmp.Y) {
 		return nil
 	}
 	switch cmp.Op {
@@ -280,6 +290,8 @@ func (c *leanCase) shapesOf(p *ssa.Package) []string {
 	ends := 0
 	fatal := false
 	join := false
+	// other is a check of err that another error may reach.
+	other := false
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Succs {
 			if s.Dominates(b) {
@@ -295,8 +307,14 @@ func (c *leanCase) shapesOf(p *ssa.Package) []string {
 				fatal = true
 			}
 		}
-		if c.failedSucc(b) != nil && leanMeet(b.Succs[0], b.Succs[1]) {
+		if leanFailedSucc(b) != nil && leanMeet(b.Succs[0], b.Succs[1]) {
 			join = true
+		}
+		if leanFailedSucc(b) != nil {
+			cmp := b.Instrs[len(b.Instrs)-1].(*ssa.If).Cond.(*ssa.BinOp)
+			if cmp.X != c.err && cmp.Y != c.err {
+				other = true
+			}
 		}
 	}
 	if len(headers) > 0 {
@@ -310,6 +328,9 @@ func (c *leanCase) shapesOf(p *ssa.Package) []string {
 	}
 	if fatal {
 		shapes = append(shapes, "call that never returns")
+	}
+	if other {
+		shapes = append(shapes, "check that another error reaches")
 	}
 	if ends >= 2 {
 		shapes = append(shapes, "two ends or more")
@@ -367,7 +388,7 @@ func leanMeet(a, b *ssa.BasicBlock) bool {
 
 // goStates runs solve on the case from start, and returns the state before
 // each instruction, block by block, as the Lean model names them.
-func (c *leanCase) goStates(start state) [][]string {
+func (c *leanCase) goStates(start status) [][]string {
 	ends := make(map[ssa.Instruction]bool)
 	for _, b := range c.fn.Blocks {
 		for _, instr := range b.Instrs {
@@ -376,11 +397,11 @@ func (c *leanCase) goStates(start state) [][]string {
 	}
 	r := &Region{
 		begin: c.begin, err: c.err, ends: ends,
-		entry: make(map[*ssa.BasicBlock]state), at: make(map[ssa.Instruction]state),
+		entry: make(map[*ssa.BasicBlock]state), at: make(map[ssa.Instruction]status),
 		bodies: make(map[*ssa.Function]bool),
 	}
 	r.solve(c.fn, start)
-	names := map[state]string{dead: "dead", open: "open", closed: "closed"}
+	names := map[status]string{dead: "dead", open: "open", closed: "closed"}
 	out := make([][]string, len(c.fn.Blocks))
 	for i, b := range c.fn.Blocks {
 		out[i] = []string{}
@@ -421,8 +442,8 @@ func TestSolveAgreesWithLean(t *testing.T) {
 	if skipped > leanMaxSkipped {
 		t.Fatalf("%d functions lost their begin, more than %d", skipped, leanMaxSkipped)
 	}
-	starts := []state{closed, open}
-	startNames := map[state]string{closed: "closed", open: "open"}
+	starts := []status{closed, open}
+	startNames := map[status]string{closed: "closed", open: "open"}
 	var requests []map[string]any
 	for _, c := range cases {
 		for _, s := range starts {
@@ -449,6 +470,9 @@ func TestSolveAgreesWithLean(t *testing.T) {
 			}
 			maxPasses = max(maxPasses, ans.Passes)
 			got := c.goStates(s)
+			if s == closed && strings.Contains(fmt.Sprint(got), "dead") {
+				shapes["point only a failed begin reaches"]++
+			}
 			if fmt.Sprint(got) != fmt.Sprint(ans.At) {
 				t.Errorf("%s, from %s: solve gives\n%v\nthe Lean model gives\n%v\nfunc:\n%s", c.name, startNames[s], got, ans.At, srcs[i])
 			}
@@ -458,7 +482,7 @@ func TestSolveAgreesWithLean(t *testing.T) {
 		}
 	}
 	t.Logf("compared %d functions, skipped %d, at most %d passes, shapes %v", len(cases), skipped, maxPasses, shapes)
-	for _, s := range []string{"loop", "nested loops", "join after an error check", "call that never returns", "two ends or more"} {
+	for _, s := range []string{"loop", "nested loops", "join after an error check", "call that never returns", "two ends or more", "check that another error reaches", "point only a failed begin reaches"} {
 		if shapes[s] < leanMinPerShape {
 			t.Errorf("only %d functions of shape %q, fewer than %d", shapes[s], s, leanMinPerShape)
 		}

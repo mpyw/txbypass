@@ -30,8 +30,8 @@ theorem commitInBody_reaches : commitInBody.LoopReaches 0 0 [] :=
 /-- Without the second solve, the use is inside, though the second iteration
 reaches it after the commit. -/
 theorem noReentry_unsound :
-    commitInBody.insideAt .noReentry 0 0 = .opened ∧
-    ¬ ∀ t, commitInBody.LoopReaches 0 0 t → Opens .opened t :=
+    (commitInBody.insideAt .noReentry 0 0).status = .opened ∧
+    ¬ ∀ t, commitInBody.LoopReaches 0 0 t → Opens .inside t :=
   ⟨by decide, fun h => absurd ((inside_iff commitInBody_wf (by decide)).2
     ⟨⟨_, commitInBody_reaches⟩, h⟩) (by decide)⟩
 
@@ -43,7 +43,7 @@ theorem useAfterEnd_wf : useAfterEnd.wf = true := by decide
 
 /-- The use is open where the closure is made, but no run of the loop reaches
 it open: reading it there gives a false report. -/
-theorem atClosure_unsound : ¬ ∀ t, useAfterEnd.LoopReaches 0 1 t → Opens .opened t := by
+theorem atClosure_unsound : ¬ ∀ t, useAfterEnd.LoopReaches 0 1 t → Opens .inside t := by
   intro h
   have := (inside_iff useAfterEnd_wf (b := 0) (i := 1) (by decide)).2
     ⟨⟨_, [], _, .nil, ⟨by decide, [], .entry, rfl⟩, rfl⟩, h⟩
@@ -61,14 +61,14 @@ theorem endThenReturn_wf : endThenReturn.wf = true := by decide
 which the function goes on has ended the transaction. -/
 theorem everyEnd_incomplete :
     endThenReturn.yieldEnds .everyEnd = true ∧
-    ¬ ∃ l, endThenReturn.GoesOnRun l ∧ ¬ Opens .opened l :=
+    ¬ ∃ l, endThenReturn.GoesOnRun l ∧ ¬ Opens .inside l :=
   ⟨by decide, fun h => absurd ((yieldEnds_iff endThenReturn_wf).2 h) (by decide)⟩
 
 /-- A run that rolls back and returns: in a helper, the parameter has ended
 when it returns, though `yieldEnds` leaves the run out. -/
 theorem retRun_closes :
     endThenReturn.yieldEnds .real = false ∧
-    ∃ l, endThenReturn.RetRun l ∧ ¬ Opens .opened l := by
+    ∃ l, endThenReturn.RetRun l ∧ ¬ Opens .inside l := by
   refine ⟨by decide, _, ⟨[], _, 1, .nil, Walk.next .entry (by decide) (by decide), rfl, rfl⟩, ?_⟩
   have hw : Walk endThenReturn.g 1 _ := Walk.next .entry (by decide) (by decide)
   exact (notOpens_iff (((noBegin_iters endThenReturn_wf .nil).append
@@ -85,7 +85,7 @@ theorem endThenBreak_wf : endThenBreak.wf = true := by decide
 though a run that breaks has rolled back. -/
 theorem jumpAsRet_unsound :
     endThenBreak.yieldEnds .jumpAsRet = false ∧
-    ∃ l, endThenBreak.GoesOnRun l ∧ ¬ Opens .opened l :=
+    ∃ l, endThenBreak.GoesOnRun l ∧ ¬ Opens .inside l :=
   ⟨by decide, (yieldEnds_iff endThenBreak_wf).1 (by decide)⟩
 
 end Txbypass.Region
