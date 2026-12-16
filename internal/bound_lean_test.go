@@ -8,7 +8,8 @@
 // on every graph that passes Graph.wf (Graph.bound_sound), and ends on every
 // graph (Graph.bound_ends). The functions keep the value in a field, a
 // pointer to a variable, a variable a literal writes, and a package-level
-// variable too (#250, #251).
+// variable too (#250, #251), and in a field of a struct variable or literal,
+// used as a whole, copied, or through the field (#258).
 //
 //declscope:namespace scope
 package internal
@@ -39,7 +40,7 @@ const (
 	scopeBoundPackages   = 20
 	scopeBoundPerPackage = 100
 	// scopeBoundMinPerShape is how many values each shape needs. Observed: at
-	// least 126, for a pointer copied back and forth.
+	// least 147, for a pointer copied back and forth.
 	scopeBoundMinPerShape = 100
 )
 
@@ -203,7 +204,7 @@ func (g *scopeBoundGen) stmt(depth int) {
 // through its field (#258).
 func (g *scopeBoundGen) service(depth int) {
 	m := g.m()
-	switch g.rng.IntN(10) {
+	switch g.rng.IntN(11) {
 	case 0, 1:
 		g.line(depth, "{ svc := Service{m: "+m+"}; _ = svc.Run(tx) }")
 	case 2, 3:
@@ -216,6 +217,8 @@ func (g *scopeBoundGen) service(depth int) {
 		g.line(depth, "{ svc := &PService{m: "+m+"}; _ = svc.m.Exists(name) }")
 	case 8:
 		g.line(depth, "{ svc := Service{m: "+m+"}; use(svc) }")
+	case 9:
+		g.line(depth, "{ svc := &PService{m: "+m+"}; _ = svc.Count() }")
 	default:
 		g.line(depth, "{ svc := Service{m: "+m+"}; s2 := svc; _ = s2.Run(tx); "+g.m()+" = svc.m }")
 	}

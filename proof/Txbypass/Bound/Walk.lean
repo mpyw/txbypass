@@ -1,13 +1,15 @@
 import Txbypass.Bound.Model
 
 /-!
-# The port of `scopeOnlyBound` and `scopeVarBound`
+# The port of `scopeOnlyBound` and the walks it calls
 
-`Graph.onlyBound` is `scopeOnlyBound` and `Graph.varBound` is `scopeVarBound`
-(`internal/scope.go`). Each answers two flags: `bound`, a use is a call given
-the transaction, and `only`, every use is one or builds the value. Go keeps
-the variables it has read in a map that the calls share, and changes it in
-place. The port passes it along as `seen` and returns it. Go returns as soon
+`Graph.onlyBound` is `scopeOnlyBound`, `Graph.varBound` is `scopeVarBound`,
+and `Graph.fldBound`, `Graph.nameBound` and `Graph.copyBound` are
+`scopeFieldBound`, `scopeFieldAddrBound` and `scopeCopyBound`
+(`internal/scope.go`, #258). Each answers two flags: `bound`, a use is a
+call given the transaction, and `only`, every use is one or builds the
+value. Go keeps the places it has read, variables and fields of struct
+variables, in a map that the calls share, and changes it in place. The port passes it along as `seen` and returns it. Go returns as soon
 as a referrer fails, so a fold step that holds `only = false` passes it on
 untouched.
 
@@ -96,6 +98,7 @@ def Graph.onlyBound (g : Graph) (var : Variant) : Nat → List Place → Nat →
           else var.fail b seen
         | _ => var.fail b seen
       | acc => acc) (some (false, true, seen))
+  termination_by structural f _ _ => f
 
 /-- `scopeVarBound`, for address `a`. -/
 def Graph.varBound (g : Graph) (var : Variant) : Nat → List Place → Nat → Answer
@@ -112,6 +115,7 @@ def Graph.varBound (g : Graph) (var : Variant) : Nat → List Place → Nat → 
         | .debug _ => some (b, true, seen)
         | _ => var.fail b seen
       | acc => acc) (some (false, true, if var = .noSeen then seen else .var a :: seen))
+  termination_by structural f _ _ => f
 
 /-- `scopeFieldBound`, for field `i` of the struct variable `s`. -/
 def Graph.fldBound (g : Graph) (var : Variant) : Nat → List Place → Nat → Nat → Answer
@@ -128,6 +132,7 @@ def Graph.fldBound (g : Graph) (var : Variant) : Nat → List Place → Nat → 
         | .debug _ => some (b, true, seen)
         | _ => var.fail b seen
       | acc => acc) (some (false, true, .fld s i :: seen))
+  termination_by structural f _ _ _ => f
 
 /-- `scopeFieldAddrBound`, for address `a` of a field the value is kept in. -/
 def Graph.nameBound (g : Graph) (var : Variant) : Nat → List Place → Nat → Answer
@@ -139,6 +144,7 @@ def Graph.nameBound (g : Graph) (var : Variant) : Nat → List Place → Nat →
         | .debug _ => some (b, true, seen)
         | _ => var.fail b seen
       | acc => acc) (some (false, true, seen))
+  termination_by structural f _ _ => f
 
 /-- `scopeCopyBound`, for a copy `x` of a struct whose field `i` the value is
 kept in. -/
@@ -153,6 +159,7 @@ def Graph.copyBound (g : Graph) (var : Variant) : Nat → List Place → Nat →
         | .debug _ => some (b, true, seen)
         | _ => var.fail b seen
       | acc => acc) (some (false, true, seen))
+  termination_by structural f _ _ _ => f
 
 end
 

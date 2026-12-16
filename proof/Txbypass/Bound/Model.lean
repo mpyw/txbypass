@@ -7,7 +7,9 @@ transaction: whether every use of it, or of a variable it is kept in, is a
 call given the transaction, and one is. It walks the value's referrers with
 `scopeOnlyBound`, and each variable the value is stored to with
 `scopeVarBound`: the variable's loads, and the free variable of each literal
-that captures it.
+that captures it. A field of a struct variable the value is stored to is
+walked with `scopeFieldBound` (#258): each address of the field, read as a
+variable is, and each use of the whole struct.
 
 The walk does not read blocks or their order. A literal that captures a
 variable may run at any point, any number of times. So this model is a flat
