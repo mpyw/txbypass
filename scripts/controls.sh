@@ -403,6 +403,69 @@ control "the port's scan reads on after two edges differ" proof/Txbypass/Handle/
     's/\| none => \(none, r\.2\)/| none => g.walkEdges mv k W v es (g.measure_edge h).2 s r.2/' \
     ./proof/verify.sh
 
+# Errors in memory: region.Stored and program.LastStored.
+# TestStoredAgreesWithLean holds Stored, on every load of generated functions,
+# to the Lean port in proof/Txbypass/Memory/Stored.lean, which
+# Graph.stored_iff proves exact. Each bug is a plausible slip in the Go code.
+storeddiff=(go test -tags leanmodel -count=1 -run '^TestStoredAgreesWithLean$' ./internal/region)
+control "Go: LastStored reads only the load's block, as before #26" internal/program/program.go \
+    's/\tif len\(b\.Preds\) == 0 \{\n\t\treturn false\n\t\}/\tif true {\n\t\treturn false\n\t}/' \
+    "${storeddiff[@]}"
+control "Go: a block with no predecessor holds the begin's error, as #45 found assumed" internal/program/program.go \
+    's/\tif len\(b\.Preds\) == 0 \{\n\t\treturn false/\tif len(b.Preds) == 0 {\n\t\treturn true/' \
+    "${storeddiff[@]}"
+control "Go: a block met again around a loop answers no" internal/program/program.go \
+    's/\tif seen\[b\] \{\n\t\treturn true/\tif seen[b] {\n\t\treturn false/' \
+    "${storeddiff[@]}"
+control "Go: a store to any variable is the last store" internal/program/program.go \
+    's/ok && st\.Addr == addr \{\n\t\t\treturn v\(st\.Val\)/ok \&\& st.Addr != nil {\n\t\t\treturn v(st.Val)/' \
+    "${storeddiff[@]}"
+control "Go: the last store counts whatever it stores" internal/program/program.go \
+    's/\t\t\treturn v\(st\.Val\)\n/\t\t\treturn st.Val != nil\n/' \
+    "${storeddiff[@]}"
+control "Go: a load met again around a loop answers no" internal/region/region.go \
+    's/\tif seen\[load\] \{\n\t\treturn true/\tif seen[load] {\n\t\treturn false/' \
+    "${storeddiff[@]}"
+
+# The port, and what a run is, in proof/Txbypass/Memory.
+control "the port of LastStored reads the stores after the load" proof/Txbypass/Memory/Model.lean \
+    's/lastStoreIn a \(\(g\.blk b\)\.instrs\.take i\)/lastStoreIn a (g.blk b).instrs/' \
+    ./proof/verify.sh
+control "the port of loaded takes a load met again to answer no" proof/Txbypass/Memory/Stored.lean \
+    's/if x ∈ sl then some \(var != \.loadMetFails, sl\)/if x ∈ sl then some (false, sl)/' \
+    ./proof/verify.sh
+control "a run starts with the begin's error in every variable" proof/Txbypass/Memory/Run.lean \
+    's/def Mach\.init : Mach := ⟨fun _ => false,/def Mach.init : Mach := ⟨fun _ => true,/' \
+    ./proof/verify.sh
+control "well-formedness takes a stored load to come before the store" proof/Txbypass/Memory/Model.lean \
+    's/\| \.store _ v => decide \(v ∈ g\.acc\) \|\| g\.storeAfterLoad p\.1 p\.2 v/| .store _ v => true/' \
+    ./proof/verify.sh
+
+# The body of a range over a function: InsideBody, endsIteration and
+# program.YieldGoesOn. TestBodyAgreesWithLean holds them to the Lean model in
+# proof/Txbypass/Region/Body.lean on generated loops.
+bodydiff=(go test -tags leanmodel -count=1 -run '^TestBodyAgreesWithLean$' ./internal/region)
+control "Go: InsideBody does not solve again from closed" internal/region/region.go \
+    's/\t\tif r\.endsIteration\(body\) \{/\t\tif false \&\& r.endsIteration(body) {/' \
+    "${bodydiff[@]}"
+control "Go: endsIteration counts a return of false" internal/region/region.go \
+    's/ok && constant\.BoolVal\(next\.Value\) && r\.at\[ret\] == closed/ok \&\& next.Value.Kind() == constant.Bool \&\& r.at[ret] == closed/' \
+    "${bodydiff[@]}"
+control "Go: a break or a goto to code that ends in a return is read as a return, as #110 and #123 read one" internal/program/program.go \
+    's/returns = returns && yieldOnlyReturns\(then\)/returns = returns \&\& then != nil/' \
+    "${bodydiff[@]}"
+control "Go: YieldGoesOn reads only the block of the end" internal/program/program.go \
+    's/(\t\tfor _, s := range b\.Succs) \{\n\t\t\tif !seen\[s\] \{/$1\[:0\] {\n\t\t\tif !seen[s] {/' \
+    "${bodydiff[@]}"
+
+# The port, in proof/Txbypass/Region/Body.lean.
+control "the port of endsIteration reads the state open" proof/Txbypass/Region/Body.lean \
+    's/\(\(bd\.g\.blk r\)\.instrs\.length - 1\) == \.closed/((bd.g.blk r).instrs.length - 1) == .opened/' \
+    ./proof/verify.sh
+control "the port takes a break or a goto for a return" proof/Txbypass/Region/Body.lean \
+    's/\| \.jump => var != \.jumpAsRet/| .jump => false/' \
+    ./proof/verify.sh
+
 }
 
 # Count the controls this run takes, so that each line can say how far it is.
