@@ -57,6 +57,8 @@ const (
 )
 
 // diffShapes are the shapes roadmap #235 asks for.
+//
+//declscope:shared // the oracle requires a floor of each
 var diffShapes = []string{
 	"nested loops",
 	"conditional rebinds",
@@ -69,6 +71,7 @@ var diffShapes = []string{
 	"ring of helpers",
 }
 
+//declscope:shared // the oracle runs the packages written with it
 const diffHeader = `package %s
 
 import "database/sql"
@@ -122,6 +125,7 @@ func (g *diffGraph) add() int {
 // diffSite is an expression that is the value of a handle: the receiver of
 // a call, or the value of a rebind.
 type diffSite struct {
+	//declscope:shared // the oracle wraps the expression there
 	line, col int
 	// inBody is whether the site is in the range-over-func body, and at its
 	// block and instruction there or in the function.
@@ -130,12 +134,15 @@ type diffSite struct {
 	node      int
 	// deferred is whether the site is in a deferred call, which runs when
 	// the function returns. Such a use is never reported.
+	//
+	//declscope:shared // the oracle does not run it
 	deferred bool
 }
 
 // diffFunc is one generated function, laid out for the model.
 type diffFunc struct {
-	name    string
+	name string
+	//declscope:shared // the oracle runs it
 	src     string
 	outer   diffGraph
 	body    *diffGraph
@@ -143,8 +150,10 @@ type diffFunc struct {
 	nodes   []*diffNode
 	helpers [][][]any
 	queries []int
-	sites   []diffSite
-	shapes  map[string]bool
+	//declscope:shared // the oracle runs them
+	sites []diffSite
+	//declscope:shared // the oracle requires a floor of each
+	shapes map[string]bool
 }
 
 type diffNode struct {
@@ -523,8 +532,13 @@ func (d *diffGen) rangeStmt(depth int) {
 	d.write(depth, `db.Exec("")`)
 }
 
-// diffWrite writes function i of a package, starting at line line.
-func diffWrite(rng *rand.Rand, name string, line int) *diffFunc {
+// diffWrite writes function i of a package, starting at line line. With
+// capture, a deferred literal captures h and g, so that they live in memory
+// and each use loads them. The oracle (oracle_lean_test.go) runs such
+// functions: the walk model takes no variable in memory.
+//
+//declscope:shared // the oracle runs the functions it writes
+func diffWrite(rng *rand.Rand, name string, line int, capture bool) *diffFunc {
 	f := &diffFunc{name: name, shapes: make(map[string]bool)}
 	d := &diffGen{rng: rng, f: f, line: line, pending: make(map[*diffBlock][][2]int)}
 	d.g = &f.outer
@@ -558,6 +572,9 @@ func diffWrite(rng *rand.Rand, name string, line int) *diffFunc {
 	d.site("h", 0, len("_, _ = "))
 	d.site("g", 0, len("_, _ = h, "))
 	d.write(0, "_, _ = h, g")
+	if capture {
+		d.write(0, "defer func() { _, _ = h, g }()")
+	}
 	begin := func(depth int) {
 		if d.named {
 			d.site("db", depth, len("tx, err = "))
@@ -669,6 +686,8 @@ func diffMem(g *diffGraph) []map[string]any {
 
 // diffAnalyze runs the analyzer on the module in dir, and returns its
 // reports as file:line:col.
+//
+//declscope:shared // the oracle runs the analyzer with it
 func diffAnalyze(t *testing.T, dir string) map[string]bool {
 	t.Helper()
 	cfg := &packages.Config{
@@ -724,7 +743,7 @@ func TestAnalyzerAgreesWithLean(t *testing.T) {
 		fmt.Fprintf(&src, diffHeader, pkg)
 		for fi := range diffPerPackage {
 			src.WriteByte('\n')
-			f := diffWrite(rng, fmt.Sprintf("F%d", fi), strings.Count(src.String(), "\n"))
+			f := diffWrite(rng, fmt.Sprintf("F%d", fi), strings.Count(src.String(), "\n"), false)
 			src.WriteString(f.src)
 			funcs = append(funcs, placed{pkg, f})
 		}
