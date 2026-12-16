@@ -532,7 +532,7 @@ control "Go: any call binds the value once one is given the transaction, as #203
     's/\t\t\to = b\n/\t\t\to = true\n/' \
     "${bounddiff[@]}"
 control "Go: any field address of the value builds it, read or not" internal/scope.go \
-    's/return !ok \|\| st\.Addr != ref/return false/' \
+    's/return !ok \|\| st\.Addr != ref/return ok \&\& st.Addr == nil/' \
     "${bounddiff[@]}"
 control "Go: a store of the value is not followed into its variable" internal/scope.go \
     's/b, o = c\.scopeVarBound\(s, ref\.Addr, seen\)/b, o = false, ref.Addr != nil/' \
