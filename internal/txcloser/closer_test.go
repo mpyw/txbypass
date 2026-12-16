@@ -106,3 +106,37 @@ func rootEndsHelpers(t *testing.T, n int) func() time.Duration {
 		return time.Since(start)
 	}
 }
+
+// A chain of calls to a method without a body here has no closing
+// parameter unless the fact says so. Counting the calls to Begins made
+// by handle.Of detects a walk of each prefix without a timing threshold.
+type closerReads struct {
+	*declared.Set
+	reads int
+}
+
+func (r *closerReads) Begins(fn *types.Func) bool {
+	r.reads++
+	return r.Set.Begins(fn)
+}
+
+func TestCloserSkipsFilterPrefixes(t *testing.T) {
+	p, c := buildCloser(t, `package p
+type DB struct{}
+func (*DB) Commit() {}
+func (*DB) Where() *DB
+func f(db *DB) {
+	q := db
+	`+strings.Repeat("q = q.Where()\n", 128)+`
+	q.Commit()
+}`)
+	r := &closerReads{Set: c.decl}
+	c.paths = handle.NewPaths("", r)
+	fn := p.Func("f")
+	if !c.rootEnds(fn, fn.Params[0]) {
+		t.Fatal("commit through the chain did not end db")
+	}
+	if r.reads != 128 {
+		t.Errorf("read %d calls for 128 filters", r.reads)
+	}
+}
