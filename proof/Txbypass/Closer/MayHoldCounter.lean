@@ -6,11 +6,10 @@ import Txbypass.Closer.MayHoldExact
 | Graph | The rule | What goes wrong |
 | --- | --- | --- |
 | `twoBegins` | the handle alone (`HoldVariant.noPhi`, before #112) | a commit on a φ-node of two begins ends neither |
-| `fieldOfTwoBegins` | `mayHold` at `main` reads on only from a handle with no field | a commit on `tx.TX`, where `tx` is a φ-node of two begins, ends neither |
+| `fieldOfTwoBegins` | reads on only from a handle with no field (`HoldVariant.noField`, before #252) | a commit on `tx.TX`, where `tx` is a φ-node of two begins, ends neither |
 
-The second is a gap of the rule at `main`: pop's `tx.TX.Commit()` in a loop
-that commits and begins again ends nothing (#252). The theorems leave it
-out: `mayHold_complete` reads on only from a handle with no field.
+The second made pop's `tx.TX.Commit()`, in a loop that commits and begins
+again, end nothing (#252).
 -/
 
 namespace Txbypass.Closer
@@ -37,12 +36,14 @@ def fieldOfTwoBegins : Graph := ⟨[.root, .root, .phi [0, 1], .field 2 7]⟩
 
 theorem fieldOfTwoBegins_exact : fieldOfTwoBegins.exact = true := by decide
 
-/-- A run of `tx.TX` gives field 7 of the first begin's transaction, which is
-stored where that transaction is, and `mayHold` answers no. -/
-theorem fieldOfPhi_missed :
-    mayHold fieldOfTwoBegins .real [⟨0, []⟩] 3 = false ∧
+/-- Before #252, a commit on `tx.TX` ends neither begin's transaction, though
+a run of it gives field 7 of the first, which is stored where that
+transaction is. The rule at `main` ends it. -/
+theorem noField_misses :
+    mayHold fieldOfTwoBegins .noField [⟨0, []⟩] 3 = false ∧
+    mayHold fieldOfTwoBegins .real [⟨0, []⟩] 3 = true ∧
     Run fieldOfTwoBegins [] 3 0 [7] ∧ stored ⟨0, [7]⟩ ⟨0, []⟩ = true :=
-  ⟨by decide,
+  ⟨by decide, by decide,
     .field (gs := []) (by simp) rfl (.phi (es := [0, 1]) (by simp) rfl (by simp) (.root rfl)),
     by decide⟩
 

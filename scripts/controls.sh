@@ -491,10 +491,13 @@ control "Go: each fixpoint reads every key from the first, as before #65" intern
     's/for i := c\.settled; i < len\(c\.order\); i\+\+ \{/for i := 0; i < len(c.order); i++ {/' \
     go test -count=1 -run '^TestRootEndsLinearInHelpers$' ./internal/txcloser
 control "Go: mayHold reads no edge of a φ-node, as before #112" internal/txcloser/closer.go \
-    's/if !ok \|\| p\.Depth\(\) > 0 \|\| seen\[phi\] \{/if !ok || true || seen[phi] {/' \
+    's/if !ok \|\| seen\[phi\] \{/if !ok || true || seen[phi] {/' \
+    "${holddiff[@]}"
+control "Go: mayHold reads on only from a handle with no field, as before #252" internal/txcloser/closer.go \
+    's/if !ok \|\| seen\[phi\] \{/if !ok || p.Depth() > 0 || seen[phi] {/' \
     "${holddiff[@]}"
 control "Go: a φ-node holds the transaction only when every edge does" internal/txcloser/closer.go \
-    's/return slices\.ContainsFunc\(phi\.Edges, func\(e ssa\.Value\) bool \{ return c\.mayHold\(e, txs, seen\) \}\)/return !slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool { return !c.mayHold(e, txs, seen) })/' \
+    's/return slices\.ContainsFunc\(phi\.Edges, func\(e ssa\.Value\) bool \{\n\t\treturn c\.mayHold\(/return !slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {\n\t\treturn !c.mayHold(/' \
     "${holddiff[@]}"
 
 # The ports, and what a run is, in proof/Txbypass/Closer.
@@ -514,10 +517,10 @@ control "the rule of #25 is the rule that fixed it" proof/Txbypass/Closer/Old.le
     's/if o = \.memoFalse ∧ c = k then some false/if False ∧ c = k then some false/' \
     ./proof/verify.sh
 control "the port of mayHold takes a φ-node met again to hold the transaction" proof/Txbypass/Closer/Hold.lean \
-    's/if !p\.fields\.isEmpty \|\| decide \(p\.base ∈ seen\) then \(false, seen\)/if !p.fields.isEmpty then (false, seen) else if decide (p.base ∈ seen) then (true, seen)/' \
+    's/ \|\| decide \(p\.base ∈ seen\) then\n          \(false, seen\)/ then (false, seen) else if decide (p.base ∈ seen) then\n          (true, seen)/' \
     ./proof/verify.sh
-control "the port of mayHold reads on from a φ-node with a field" proof/Txbypass/Closer/Hold.lean \
-    's/if !p\.fields\.isEmpty \|\| decide/if decide/' \
+control "the port of mayHold reads on only from a handle with no field, as before #252" proof/Txbypass/Closer/Hold.lean \
+    's/if \(decide \(var = \.noField\) && !p\.fields\.isEmpty\)/if !p.fields.isEmpty/' \
     ./proof/verify.sh
 
 # Bound values: scopeOnlyBound and scopeVarBound. TestBoundAgreesWithLean

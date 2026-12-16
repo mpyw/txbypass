@@ -139,10 +139,10 @@ theorem of_lift {g : Graph} {v r : Nat} {gs : List Nat} (h : Run g [] (g.of v).b
 
 /-! ### Soundness -/
 
-theorem foldl_true {g : Graph} {var : HoldVariant} {txs : List Path} {f : Nat} :
+theorem foldl_true {g : Graph} {var : HoldVariant} {txs : List Path} {f : Nat} {fs : List Nat} :
     ∀ (es : List Nat) (acc : Bool × List Nat),
-      (es.foldl (fun acc e => if acc.1 then acc else mayHoldF g var txs f acc.2 e) acc).1 = true →
-        acc.1 = true ∨ ∃ e ∈ es, ∃ S, (mayHoldF g var txs f S e).1 = true := by
+      (es.foldl (fun acc e => if acc.1 then acc else mayHoldF g var txs f acc.2 fs e) acc).1 = true →
+        acc.1 = true ∨ ∃ e ∈ es, ∃ S, (mayHoldF g var txs f S fs e).1 = true := by
   intro es
   induction es with
   | nil => intro acc h; exact .inl h
@@ -156,20 +156,21 @@ theorem foldl_true {g : Graph} {var : HoldVariant} {txs : List Path} {f : Nat} :
         exact .inr ⟨e, by simp, acc.2, h'⟩
     · exact .inr ⟨e', by simp [he'], S, hS⟩
 
-/-- When `mayHold` answers yes, some run of the value gives a handle stored
-where one of the transactions is. Each transaction's handle is a value `of`
-gives as itself, as the result of a begin is. -/
+/-- When `mayHold` answers yes for `v` with the fields `fs` after it, some
+run of the value, followed by `fs`, gives a handle stored where one of the
+transactions is. Each transaction's handle is a value `of` gives as itself,
+as the result of a begin is. -/
 theorem mayHoldF_sound {g : Graph} {var : HoldVariant} {txs : List Path}
     (htx : ∀ t ∈ txs, g.node t.base = .root) :
-    ∀ (f : Nat) (seen : List Nat) (v : Nat), (mayHoldF g var txs f seen v).1 = true →
-      ∃ r gs, Run g [] v r gs ∧ ∃ t ∈ txs, stored ⟨r, gs⟩ t = true := by
+    ∀ (f : Nat) (seen fs : List Nat) (v : Nat), (mayHoldF g var txs f seen fs v).1 = true →
+      ∃ r gs, Run g [] v r gs ∧ ∃ t ∈ txs, stored ⟨r, gs ++ fs⟩ t = true := by
   intro f
   induction f with
-  | zero => intro seen v h; simp [mayHoldF] at h
+  | zero => intro seen fs v h; simp [mayHoldF] at h
   | succ f ih =>
-    intro seen v h
+    intro seen fs v h
     simp only [mayHoldF] at h
-    by_cases hit : txs.any (stored (g.of v)) = true
+    by_cases hit : txs.any (stored ⟨(g.of v).base, (g.of v).fields ++ fs⟩) = true
     · obtain ⟨t, ht, hst⟩ := List.any_eq_true.mp hit
       have hb : (g.of v).base = t.base := by
         simp only [stored, Bool.and_eq_true, beq_iff_eq] at hst; exact hst.1
@@ -183,19 +184,16 @@ theorem mayHoldF_sound {g : Graph} {var : HoldVariant} {txs : List Path}
         cases hn : g.node (g.of v).base with
         | phi es =>
           simp only [hn] at h
-          by_cases hc : (!(g.of v).fields.isEmpty || decide ((g.of v).base ∈ seen)) = true
+          by_cases hc : ((decide (var = .noField) && !(g.of v).fields.isEmpty) ||
+              decide ((g.of v).base ∈ seen)) = true
           · simp [hc] at h
           · simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-            have hf : (g.of v).fields = [] := by
-              simp only [Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
-                List.isEmpty_eq_false_iff, decide_eq_true_eq, not_or] at hc
-              simpa using hc.1
             rcases foldl_true es _ h with h' | ⟨e, he, S, hS⟩
             · simp at h'
-            · obtain ⟨r, gs, hrun, t, ht, hst⟩ := ih S e hS
+            · obtain ⟨r, gs, hrun, t, ht, hst⟩ := ih S _ e hS
               have hP : Run g [] (g.of v).base r gs := .phi (by simp) hn he hrun
-              refine ⟨r, gs, ?_, t, ht, hst⟩
-              simpa [hf] using of_lift hP
+              refine ⟨r, gs ++ (g.of v).fields, of_lift hP, t, ht, ?_⟩
+              simpa using hst
         | root => simp [hn] at h
         | copy _ => simp [hn] at h
         | field _ _ => simp [hn] at h
@@ -203,7 +201,7 @@ theorem mayHoldF_sound {g : Graph} {var : HoldVariant} {txs : List Path}
 
 theorem mayHold_sound {g : Graph} {var : HoldVariant} {txs : List Path}
     (htx : ∀ t ∈ txs, g.node t.base = .root) {v : Nat} (h : mayHold g var txs v = true) :
-    ∃ r gs, Run g [] v r gs ∧ ∃ t ∈ txs, stored ⟨r, gs⟩ t = true :=
-  mayHoldF_sound htx _ _ _ h
+    ∃ r gs, Run g [] v r gs ∧ ∃ t ∈ txs, stored ⟨r, gs⟩ t = true := by
+  simpa using mayHoldF_sound htx _ _ _ _ h
 
 end Txbypass.Closer

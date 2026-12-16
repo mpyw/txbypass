@@ -61,8 +61,8 @@ The slice in `proof/Txbypass/Closer/` is `txcloser`: `rootEnds`, `solve` and `ma
 | `Read.lean`, `Exact.lean` | What one read does, and `Prog.asks_exact`: for every order of questions, every answer is the runs'. `Prog.ends_lfp`: the runs are the least fixpoint |
 | `Cost.lean` | `Prog.asks_reads`: at most `(E + 1) · K` reads |
 | `Old.lean`, `Counter.lean` | The closer before #57, with the rules of #25 and #41, and a program for each rejected rule (#25, #44, #65, the snapshot pass) |
-| `Hold.lean`, `MayHold.lean`, `MayHoldExact.lean` | The port of `mayHold` over the value graph of `Handle/`. `mayHold_sound` (a yes is a run), `mayHold_complete` (`seen` loses nothing), `mayHold_two_begins` (#112) |
-| `MayHoldCounter.lean` | The rule before #112, and a field of a φ-node of two begins, which `mayHold` misses (#252) |
+| `Hold.lean`, `MayHold.lean`, `MayHoldExact.lean` | The port of `mayHold` over the value graph of `Handle/`. `mayHold_sound` (a yes is a run), `mayHold_complete` (`seen` loses nothing), `mayHold_two_begins` (#112), `mayHold_field_of_two_begins` (#252) |
+| `MayHoldCounter.lean` | The rule before #112 on a φ-node of two begins, and the rule before #252 on a field of one |
 
 The slice in `proof/Txbypass/Bound/` is `scopeOnlyBound` and `scopeVarBound`: values built on the handle.
 

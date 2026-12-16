@@ -2,11 +2,12 @@
 
 // The differential test of within and mayHold: it builds the real SSA of
 // generated functions that keep transactions in variables assigned again in
-// branches and loops, so that the values used are φ-nodes of begins, and
-// holds within, for each value used and each begin, to what the Lean port,
-// proof/Txbypass/Closer/MayHold.lean, gives. The graphs have no field and no
-// variable in memory, so the test also holds within to the runs: the Lean
-// model proves a yes is a run (mayHold_sound), and that seen loses nothing
+// branches and loops, so that the values used are φ-nodes of begins, or a
+// field of one, as pop's tx.TX (#252), and holds within, for each value used
+// and each begin, to what the Lean port, proof/Txbypass/Closer/Hold.lean,
+// gives. The graphs have no variable in memory, and the begins' handles no
+// field, so the test also holds within to the runs: the Lean model proves a
+// yes is a run (mayHold_sound), and that seen loses nothing
 // (mayHold_complete).
 //
 //declscope:namespace closer
@@ -37,7 +38,7 @@ const (
 
 const holdHeader = `package p
 
-type Tx struct{}
+type Tx struct{ TX *Tx }
 
 func (*Tx) Commit() error { return nil }
 
@@ -67,8 +68,10 @@ func (g *holdGen) block(depth int) {
 			g.line(depth, g.v()+" = "+g.v())
 		case k < 5:
 			g.line(depth, g.v()+" = begin()")
-		case k < 7 || depth >= 3:
+		case k < 6 || depth >= 3:
 			g.line(depth, "end("+g.v()+")")
+		case k < 7:
+			g.line(depth, "end("+g.v()+".TX)")
 		case k == 7:
 			g.line(depth, "if cond() {")
 			g.block(depth + 1)
@@ -90,6 +93,7 @@ func holdFunc(rng *rand.Rand) string {
 	g.line(0, "end(x0)")
 	g.line(0, "end(x1)")
 	g.line(0, "end(x2)")
+	g.line(0, "end(x0.TX)")
 
 	return g.out.String()
 }
@@ -103,12 +107,13 @@ type holdCase struct {
 	used   []ssa.Value
 }
 
-// holdRead numbers the begins' results, each a root, and the φ-nodes, with
-// their edges.
+// holdRead numbers the begins' results, each a root, the φ-nodes, with their
+// edges, and each x.TX used: the address of the field, and the load of it.
 func holdRead(t *testing.T, fn *ssa.Function, src string) *holdCase {
 	t.Helper()
 	c := &holdCase{src: src, ids: make(map[ssa.Value]int)}
 	var phis []*ssa.Phi
+	var loads []*ssa.UnOp
 	for _, b := range fn.Blocks {
 		for _, instr := range b.Instrs {
 			switch instr := instr.(type) {
@@ -121,7 +126,13 @@ func holdRead(t *testing.T, fn *ssa.Function, src string) *holdCase {
 					c.ids[instr] = len(c.ids)
 					c.begins = append(c.begins, instr)
 				case "end":
-					c.used = append(c.used, instr.Common().Args[0])
+					arg := instr.Common().Args[0]
+					if load, ok := arg.(*ssa.UnOp); ok {
+						c.ids[load.X] = len(c.ids)
+						c.ids[load] = len(c.ids)
+						loads = append(loads, load)
+					}
+					c.used = append(c.used, arg)
 				}
 			}
 		}
@@ -140,6 +151,15 @@ func holdRead(t *testing.T, fn *ssa.Function, src string) *holdCase {
 			edges = append(edges, id)
 		}
 		c.nodes[c.ids[phi]] = []any{"phi", edges}
+	}
+	for _, load := range loads {
+		addr := load.X.(*ssa.FieldAddr)
+		x, ok := c.ids[addr.X]
+		if !ok {
+			t.Fatalf("%v selects a field of %v, neither a begin nor a φ-node\n%s", addr, addr.X, src)
+		}
+		c.nodes[c.ids[addr]] = []any{"field", x, addr.Field}
+		c.nodes[c.ids[load]] = []any{"copy", c.ids[addr]}
 	}
 
 	return c
@@ -206,7 +226,7 @@ func TestMayHoldAgreesWithLean(t *testing.T) {
 		t.Fatalf("the Lean model answered %d of %d queries", n, len(queries))
 	}
 	t.Logf("compared %d queries, shapes %v", n, shapes)
-	for _, s := range []string{"φ-node of two begins", "φ-node of a loop", "yes through an edge", "no"} {
+	for _, s := range []string{"φ-node of two begins", "φ-node of a loop", "yes through an edge", "no", "field of a φ-node", "yes on a field of a φ-node"} {
 		if shapes[s] < holdMinPerShape {
 			t.Errorf("only %d queries of shape %q, fewer than %d", shapes[s], s, holdMinPerShape)
 		}
@@ -220,6 +240,14 @@ func holdShapes(shapes map[string]int, closer *Closer, v, tx ssa.Value, got bool
 	}
 	if got && !closer.paths.Of(v).Stored(closer.paths.Of(tx)) {
 		shapes["yes through an edge"]++
+	}
+	if load, ok := v.(*ssa.UnOp); ok {
+		if _, ok := load.X.(*ssa.FieldAddr).X.(*ssa.Phi); ok {
+			shapes["field of a φ-node"]++
+			if got {
+				shapes["yes on a field of a φ-node"]++
+			}
+		}
 	}
 	phi, ok := v.(*ssa.Phi)
 	if !ok {
