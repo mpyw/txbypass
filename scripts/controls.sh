@@ -520,6 +520,47 @@ control "the port of mayHold reads on from a φ-node with a field" proof/Txbypas
     's/if !p\.fields\.isEmpty \|\| decide/if decide/' \
     ./proof/verify.sh
 
+# Bound values: scopeOnlyBound and scopeVarBound. TestBoundAgreesWithLean
+# holds the walk from each value built on the handle, in generated functions,
+# to the Lean port in proof/Txbypass/Bound/Walk.lean, which Graph.bound_sound
+# proves sound. Each bug is a plausible slip in internal/scope.go.
+bounddiff=(go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal)
+control "Go: a variable met again fails" internal/scope.go \
+    's/\tif seen\[addr\] \{\n\t\treturn false, true/\tif seen[addr] {\n\t\treturn false, false/' \
+    "${bounddiff[@]}"
+control "Go: any call binds the value once one is given the transaction, as #203 had it (#209)" internal/scope.go \
+    's/\t\t\to = b\n/\t\t\to = true\n/' \
+    "${bounddiff[@]}"
+control "Go: any field address of the value builds it, read or not" internal/scope.go \
+    's/return !ok \|\| st\.Addr != ref/return false/' \
+    "${bounddiff[@]}"
+control "Go: a store of the value is not followed into its variable" internal/scope.go \
+    's/b, o = c\.scopeVarBound\(s, ref\.Addr, seen\)/b, o = false, ref.Addr != nil/' \
+    "${bounddiff[@]}"
+control "Go: a load of the variable is not read" internal/scope.go \
+    's/b, o = c\.scopeOnlyBound\(s, use, seen\)/b, o = false, use != nil/' \
+    "${bounddiff[@]}"
+control "Go: the free variable of a literal that captures the variable is not read" internal/scope.go \
+    's/b, o = c\.scopeVarBound\(s, fv, seen\)/b, o = false, fv != nil/' \
+    "${bounddiff[@]}"
+
+# The port, and what a run is, in proof/Txbypass/Bound.
+control "the port takes a field address stored elsewhere for a build" proof/Txbypass/Bound/Model.lean \
+    's/\| \.store a _ => a == f/| .store _ _ => true/' \
+    ./proof/verify.sh
+control "the port takes a call given the transaction whatever its receiver" proof/Txbypass/Bound/Model.lean \
+    's/args\.head\? == some x && args\.tail\.any/args.tail.any/' \
+    ./proof/verify.sh
+control "the port binds through a variable whose walk failed" proof/Txbypass/Bound/Walk.lean \
+    's/if o\x27 then some \(b \|\| b\x27, true, seen\x27\) else some \(false, false, seen\x27\)/some (b || b\x27, true, seen\x27)/' \
+    ./proof/verify.sh
+control "a variable stored as a value is plain" proof/Txbypass/Bound/Walk.lean \
+    's/\| \.store _ y => y != p/| .store _ _ => true/' \
+    ./proof/verify.sh
+control "a load through a field of the value is no use" proof/Txbypass/Bound/Run.lean \
+    's/\| \.load a _ => m\.reg a = \.obj ∨ ∃ l, m\.reg a = \.ptr l ∧ l\.inObj = true/| .load a _ => m.reg a = .obj/' \
+    ./proof/verify.sh
+
 }
 
 # Count the controls this run takes, so that each line can say how far it is.
