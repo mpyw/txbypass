@@ -496,6 +496,9 @@ control "Go: mayHold reads no edge of a φ-node, as before #112" internal/txclos
 control "Go: mayHold reads on only from a handle with no field, as before #252" internal/txcloser/closer.go \
     's/if !ok \|\| seen\[phi\] \{/if !ok || p.Depth() > 0 || seen[phi] {/' \
     "${holddiff[@]}"
+control "Go: mayHold reads each edge of a φ-node without the handle's fields" internal/txcloser/closer.go \
+    's/c\.mayHold\(c\.paths\.Of\(e\)\.With\(p\.Fields\(\)\), txs, seen\)/c.mayHold(c.paths.Of(e), txs, seen)/' \
+    go test -count=1 -run '^TestWithinFieldOfPhiKeepsFields$' ./internal/txcloser
 control "Go: a φ-node holds the transaction only when every edge does" internal/txcloser/closer.go \
     's/return slices\.ContainsFunc\(phi\.Edges, func\(e ssa\.Value\) bool \{\n\t\treturn c\.mayHold\(/return !slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {\n\t\treturn !c.mayHold(/' \
     "${holddiff[@]}"
