@@ -20,9 +20,12 @@ The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go
 | `Sound.lean` | `Graph.of_sound`: every run is a run of the root `of` names, followed by its fields. `Graph.handle_sound` |
 | `Scan.lean`, `Complete.lean`, `Spec.lean`, `Exact.lean` | The tools of the completeness proof, and `Graph.ofF_spec`, which says what `of` answers for any way |
 | `Theorems.lean` | `Graph.of_complete`: when every run gives one handle, `of` gives it. `Graph.of_silent`: when `of` answers a φ-node, two runs give two handles |
-| `Counter.lean` | A graph for each rejected rule (#85, #97, #113, #236), and for the limit of completeness (#237) |
+| `Counter.lean` | A graph for each rejected rule (#85, #97, #113, #236, #237) |
 | `Walk.lean` | The walk of `Of` with its memory (`phis`, `leans`, `low`), on a bound above a measure, so it ends on every graph. `Memo` holds the ways of reusing an answer |
 | `WalkRule.lean` | `Graph.walk_none`: the walk that reuses no answer is the rule of `Rule.lean` |
+| `Load.lean`, `LoadExact.lean` | The separate check for a load that can see a previous iteration’s store (#257). It assumes the set of intervening instructions |
+| `Route.lean`, `Point.lean`, `LiftPoint.lean`, `JoinPoint.lean` | Every route passes a last common point. The scan either finds it or returns to an active ancestor |
+| `Cache.lean`, `WalkPoint.lean`, `WalkExact.lean` | The lowlink bounds the active ancestors (#269). On exact graphs `Graph.walk_own` and `Graph.walk_eq` give equality with the rule even at a mixed phi |
 | `WalkCounter.lean` | A graph for each wrong way to reuse an answer. `depthOnly_off_rule`: reused while only the φ-node it leans on stays at its depth, as before #241, an answer makes two φ-nodes one handle, where the rule and the walk at `main` keep them apart |
 
 The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region.go`).
@@ -76,7 +79,7 @@ The slice in `proof/Txbypass/Bound/` is `scopeOnlyBound` and `scopeVarBound`: va
 | `Facts.lean`, `Sound.lean`, `Holds.lean` | `Graph.walk_plain`: each variable the walk read has no name it did not read. `Graph.Inv`, kept by every step, and `Graph.bound_sound`: a bound value has no use on any run |
 | `Counter.lean` | A graph for each guard: `seen` (#208), every use (#209), a field only written, a variable met again; and one for each name of a variable the rule of #210 did not read (#250, #251) |
 
-Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); the oracle (step 9) holds the analyzer to runs, not to a theorem. A claim with no theorem is checked by the fixtures only.
+The walk inside `allocStores` (#63) and the integration of the stale-load check with the walk are outside the model. The oracle (step 9) checks the analyzer against runs.
 
 ## Prove both directions
 
@@ -87,7 +90,6 @@ Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`
 A theorem is only as good as its hypotheses. `Graph.wf` and `Graph.exact` have clauses that cost something:
 
 * `Graph.fieldFree`: no field is selected inside a loop. Only completeness needs it: across such a field `of` takes no edge for one that comes back, so it may be silent. Soundness holds on every graph. The rule before #236 skipped those edges too, and was wrong (`field_loop_unsound`).
-* `Graph.varFree`: no variable is stored a value that reads it back. Without it `of` is silent (`var_loop_incomplete`, #237).
 * `Graph.live`: every value has a run. A φ-node whose edges only come back around itself has none.
 
 Each clause has a graph in `Counter.lean`. When the proof finds a graph where the Go code disagrees with a true statement, that is a bug of the Go code. File an issue with a reproducer, and say so in the doc comment. Do not weaken the statement until it passes.
