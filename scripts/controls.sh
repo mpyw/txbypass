@@ -567,7 +567,7 @@ control "Go: the free variable of a literal that captures the variable is not re
     's/b, o = c\.scopeVarBound\(s, fv, seen\)/b, o = false, fv != nil/' \
     "${bounddiff[@]}"
 control "Go: a store of the value into a field of a struct variable is a use, as before #258" internal/scope.go \
-    's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f != nil/' \
+    's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
     "${bounddiff[@]}"
 control "Go: a store into a field of any value is followed, as of a struct a literal captures (#258)" internal/scope.go \
     's/\t_, ok = f\.X\.\(\*ssa\.Alloc\)\n\treturn f, ok/\treturn f, true/' \
@@ -646,6 +646,9 @@ control "Go: a method that returns its receiver is a root of its own" internal/h
     "${oracle[@]}"
 control "Go: a path within another compares the number of its fields, not the fields" internal/handle/handle.go \
     's/len\(p\.fields\) >= len\(q\.fields\) && slices\.Equal\(p\.fields\[:len\(q\.fields\)\], q\.fields\)/len(p.fields) >= len(q.fields)/' \
+    "${oracle[@]}"
+control "Go: a repository kept in a field of a struct variable is used, as before #258" internal/scope.go \
+    's/b, o = c\.scopeFieldBound\(s, f\.X, f\.Field, seen\)/b, o = false, f == nil/' \
     "${oracle[@]}"
 }
 
