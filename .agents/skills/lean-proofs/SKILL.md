@@ -35,8 +35,24 @@ The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region
 | `Ends.lean` | `Graph.solve_ends`: at most `2 * (n - 1) + 1` passes, for any graph |
 | `Exact.lean` | `Graph.inside_iff` and `Graph.closed_iff`: open, and closed, exactly as on every path from the entry |
 | `Counter.lean` | A graph for each guard: open on some path, the failed edge, the start state `dead`, a call that never returns |
+| `Body.lean` | The body of a range over a function: the way out each return takes (`Exit`), the ports of `InsideBody`, `endsIteration`, `YieldGoesOn` and the closer's `yieldEnds`, and the runs of the loop |
+| `BodyExact.lean` | `Body.inside_iff`: `InsideBody` is exact against the runs of the loop. `Body.yieldEnds_iff`: `yieldEnds` is exact against the runs after which the function goes on (the iterator stops, a `break`, a `goto`) |
+| `BodyCounter.lean` | A body for each wrong rule: no second solve, a use read at the closure (#109), every end counted (#98), a `break` read as a `return` (#110, #123), and the run a helper must count (#111) |
 
-Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); errors in memory, range-over-func bodies, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+The slice in `proof/Txbypass/Memory/` is `region.Stored` and `program.LastStored`: errors in memory.
+
+| File | Holds |
+| --- | --- |
+| `Model.lean` | Stores, loads and edges. `Graph.wf`: dual edges, every block reached from a block with no predecessor, one load per value, and a stored load before its store on every path (dominance, checked as a certificate) |
+| `Stored.lean` | The port of `loaded` and `LastStored`, with the seen loads and blocks passed along. `Variant` holds the rules without a guard |
+| `Run.lean` | What a run is, apart from the rule: memory and loads that know whether their value is accepted. `Graph.Holds` |
+| `Closed.lean`, `Sound.lean` | A yes leaves a closed set of loads and block ends, and a closed set holds on every run (`Graph.stored_sound`) |
+| `Complete.lean` | A no has a run where the load reads another value (`Graph.stored_complete`) |
+| `Ends.lean` | `Graph.stored_ends`: `Graph.fuel` is enough on every graph |
+| `Exact.lean` | `Graph.stored_iff` |
+| `Counter.lean` | A graph for each guard: the walk to the predecessors (#26), the entry holds nothing (#45), a block met again, a load met again |
+
+Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); the closer and bound values (steps 6 and 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
 ## Prove both directions
 
@@ -74,7 +90,7 @@ If a PR changes `internal/handle/handle.go`, change the port (`Rule.lean`) in th
 
 ## What Lean can't reach
 
-Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. On the graphs that pass `Graph.exact`, it also holds `Of` to the rule. The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
+Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestStoredAgreesWithLean` and `TestBodyAgreesWithLean` (`internal/region/`) hold `Stored` on every load, and `InsideBody`, `endsIteration` and `YieldGoesOn` on every body, to their ports. The body test reads each way out from marks in the source, not from the jump variable. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. On the graphs that pass `Graph.exact`, it also holds `Of` to the rule. The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
 
 ## Running it
 

@@ -56,7 +56,61 @@ def answer (j : Json) : Except String Json := do
         stateName (run ((g.blk b).instrs.take i) (e b))
     return Json.mkObj [("wf", toJson g.wf), ("passes", toJson k), ("at", toJson states)]
 
+def exitOf : String → Except String Exit
+  | "none" => .ok .none
+  | "next" => .ok .next
+  | "ret" => .ok .ret
+  | "jump" => .ok .jump
+  | other => .error s!"unknown exit {other}"
+
+/-- `body`: for the body of a range over a function, as `{"blocks": [...],
+"exits": [...]}` with blocks as for `region` and one exit per block, whether
+it passes `Body.wf`, `endsIteration`, the state `InsideBody` gives before
+each instruction, and `YieldGoesOn` of each block. -/
+def bodyAnswer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "blocks").mapM blockOf⟩
+  let exits ← (← j.getObjValAs? (List String) "exits").mapM exitOf
+  let bd : Body := ⟨g, exits⟩
+  let states := (List.range g.n).map fun b =>
+    (List.range (g.blk b).instrs.length).map fun i => stateName (bd.insideAt .real b i)
+  return Json.mkObj [("wf", toJson bd.wf), ("endsIteration", toJson bd.endsIteration),
+    ("at", toJson states),
+    ("goesOn", toJson ((List.range g.n).map fun b => bd.goesOn .real b))]
+
 end Region
+
+namespace Memory
+
+open Txbypass.Memory
+
+def instrOf (j : Json) : Except String Instr := do
+  let a ← j.getArr?
+  let nat (i : Nat) : Except String Nat := (a.getD i Json.null).getNat?
+  match ← (a.getD 0 Json.null).getStr? with
+  | "store" => return .store (← nat 1) (← nat 2)
+  | "load" => return .load (← nat 1) (← nat 2)
+  | "other" => return .other
+  | other => throw s!"unknown instruction {other}"
+
+def blockOf (j : Json) : Except String Block := do
+  return { instrs := ← (← j.getObjValAs? (List Json) "instrs").mapM instrOf
+           succs := ← j.getObjValAs? (List Nat) "succs"
+           preds := ← j.getObjValAs? (List Nat) "preds" }
+
+/-- `stored`: for `{"blocks": [...], "acc": [...], "queries": [...]}`, with each
+instruction one of `["store", a, v]`, `["load", a, v]` and `["other"]`,
+whether the graph passes `Graph.wf`, and what `Stored` answers for each
+value in `queries`. -/
+def answer (j : Json) : Except String Json := do
+  let g : Graph := ⟨← (← j.getObjValAs? (List Json) "blocks").mapM blockOf,
+    ← j.getObjValAs? (List Nat) "acc"⟩
+  let qs ← j.getObjValAs? (List Nat) "queries"
+  let rs ← qs.mapM fun x => match g.stored .real x with
+    | some r => pure r
+    | none => throw "Stored ran out of fuel"
+  return Json.mkObj [("wf", toJson g.wf), ("stored", toJson rs)]
+
+end Memory
 
 namespace Walk
 
@@ -97,6 +151,8 @@ def answer (line : String) : Json :=
     match (← j.getObjValAs? String "fn") with
     | "region" => Region.answer j
     | "walk" => Walk.answer j
+    | "body" => Region.bodyAnswer j
+    | "stored" => Memory.answer j
     | other => throw s!"unknown function {other}"
   match r with
   | .ok v => v

@@ -21,3 +21,16 @@ import Txbypass.Region.Opens
 import Txbypass.Region.Wf
 import Txbypass.Region.Exact
 import Txbypass.Region.Counter
+import Txbypass.Region.Body
+import Txbypass.Region.BodyExact
+import Txbypass.Region.BodyCounter
+import Txbypass.Memory.Model
+import Txbypass.Memory.Stored
+import Txbypass.Memory.Run
+import Txbypass.Memory.Wf
+import Txbypass.Memory.Closed
+import Txbypass.Memory.Sound
+import Txbypass.Memory.Complete
+import Txbypass.Memory.Ends
+import Txbypass.Memory.Exact
+import Txbypass.Memory.Counter
