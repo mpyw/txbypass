@@ -298,7 +298,7 @@ Once an expression is reported, nothing inside it is read again. A position is r
 
 A begin's region is read from the SSA form of the function that holds it. A begin inside a function literal belongs to the literal.
 
-An instruction is in the region when the transaction is open there on every path from the function's entry:
+An instruction is in the region when some path from the function's entry that takes part reaches it, and the transaction is open there on every such path:
 
 | On a path | The transaction is |
 | --- | --- |
@@ -308,7 +308,7 @@ An instruction is in the region when the transaction is open there on every path
 | A call of a function literal that ends a variable it captures | Closed after it |
 | A store of the transaction anywhere but in a variable of the function. An insert of it into a map, as a key or a value. A send of it on a channel, in a `select` too | Closed after it. Code this analysis does not read may end it |
 | A function literal that ends the transaction, made and given to anything but a call or a `defer` | Closed after it, for the same reason. A literal nothing uses, as one assigned to `_`, never runs and ends nothing |
-| The edge where the begin's error is set | Closed. See below |
+| A check that sees the begin's error set | The path takes no part: the begin failed there. See below |
 | A call that never returns, as `log.Fatal` or `os.Exit`, or a panic | The path ends. It takes no part |
 
 | Not in the region | Why |
@@ -317,11 +317,35 @@ An instruction is in the region when the transaction is open there on every path
 | A function given to `t.Cleanup`, anywhere in a scope | It runs after the test returns, as a deferred call does. A rollback in it does not end the region, and a use in it is not read. A call among the arguments of `t.Cleanup` or of a deferred call runs where it stands, so it is read. A test helper of the package may use a handle only in a function it gives to `t.Cleanup`, as one that drops a table. It may be a function, a method or a generic function. Giving it the handle is no use either. A defer in the helper runs when it returns, inside the transaction, so it is a use |
 | Code after a branch that may end the transaction | Not every path leaves it open |
 
-The begin's error is set on the true edge of `err != nil`, and on the false edge of `err == nil`. A begin with no error result, as gorm's `Begin`, reports failure in the transaction's `Error` field, so `tx.Error` is its error. That is the field of the begin's value only: `tx.Create(u).Error` is another statement's error. Here `err` is the begin's own error value. A later `err` that another call assigned is another value.
+The check sees the error set on the true edge of `err != nil`, and on the false edge of `err == nil`. A begin with no error result, as gorm's `Begin`, reports failure in the transaction's `Error` field, so `tx.Error` is its error. That is the field of the begin's value only: `tx.Create(u).Error` is another statement's error. Here `err` is the begin's own error value. A later `err` that another call assigned is another value.
+
+A check of the transaction is not a check of its error. With gorm's `Begin` or sqlx's `MustBegin`, `if tx == nil { return }` and `if tx != nil { ... }` leave the transaction open on both edges. A begin with an error result, as database/sql's, gives a nil transaction only with the error set, so the path where `tx == nil` takes no part, as the path where `err != nil` does:
+
+```go
+tx, err := db.Begin()
+if err != nil || tx == nil {
+	db.Exec(q) // not reported: the begin failed on every path here
+	return
+}
+```
+
+This is decided for each path, not for each check. One check of `err` may see the begin's error on one path and another error on another, as in a loop or after a branch that assigns `err`. Only the paths where it holds the begin's error take no part. A use is in the region when the transaction is open on every path left. A use that only paths where the begin failed reach is not (#261):
+
+```go
+tx, err := db.Begin()
+for more() {
+	if err != nil {
+		db.Exec(q) // not reported: err is another error here only after the begin failed
+		err = next()
+	}
+}
+```
+
+A failure that is only logged, as `if err != nil { log.Println(err) }`, leaves the code after it in the region: the path where the begin failed takes no part there either.
 
 A test may assert that the begin failed instead, with testify's `require.Error`, `ErrorIs`, `ErrorAs` or `ErrorContains`, or their `f` forms and the methods of `require.Assertions`. Each returns only when the error is set, so no transaction is open after it. `assert` returns either way, so it changes nothing.
 
-An error can live in memory, as a named result that a deferred literal reads. A load of it counts when every path to the load last stored the begin's error there. With gorm, that is a store of `tx.Error`, as `err = tx.Error`. A branch between the begin and the check changes nothing, but another error stored on one path does.
+An error can live in memory, as a named result that a deferred literal reads. A load of it holds the begin's error on a path when the last store on that path stored it. With gorm, that is a store of `tx.Error`, as `err = tx.Error`.
 
 A transaction given to a function value or an interface method, whose body is not known, stays open.
 

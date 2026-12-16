@@ -51,29 +51,53 @@ theorem Body.noBegin_iters {bd : Body} (hwf : bd.wf = true) {t : List Ev} (h : I
   | nil => intro e he; simp at he
   | next _ hw _ ih => exact (ih.append (noBegin_walk hwf hw)).append (noBegin_instrs hwf _)
 
-/-- With no begin and no failed edge, the transaction open at the start of
-`t` is closed after it exactly when something in `t` ends it. -/
-theorem Body.notOpens_iff {t : List Ev} (h : NoBegin t) : ¬ Opens .opened t ↔ Ev.ins .ends ∈ t := by
-  constructor
-  · intro hn
-    refine Classical.byContradiction fun he => hn (.inr ⟨rfl, fun e hm => ?_⟩)
-    cases e with
-    | ins i =>
-      cases i with
-      | ends => exact absurd hm he
-      | _ => rfl
-    | edge f =>
-      cases f with
-      | true => exact absurd rfl (h _ hm).2
-      | false => rfl
-  · rintro he (⟨pre, post, rfl, _⟩ | ⟨_, hall⟩)
-    · exact (h (.ins .begin) (by simp)).1 rfl
-    · exact absurd (hall _ he) (by simp [Ev.closes])
+/-- With no begin and no failed edge, a run where `err` does not hold the
+begin's error goes on through `t`, and `err` still does not hold it. The
+transaction is open after `t` exactly when it was before and nothing in `t`
+ends it. -/
+theorem Body.after_noBegin {t : List Ev} (h : NoBegin t) {r : Run} (hr : r.holds = false) :
+    r.after t = some ⟨r.isOpen && !decide (Ev.ins .ends ∈ t), false⟩ := by
+  induction t generalizing r with
+  | nil => rcases r with ⟨_ | _, _⟩ <;> simp_all [Run.after]
+  | cons e t ih =>
+    have ht : NoBegin t := fun x hx => h x (by simp [hx])
+    have he := h e (by simp)
+    rcases r with ⟨o, hd⟩
+    simp only at hr
+    subst hr
+    rcases e with ⟨_ | _ | _ | _ | _ | _⟩ | ⟨_ | _⟩
+    · exact absurd rfl he.1
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · simp only [Run.after, Ev.run, ite_false, Bool.false_eq_true]
+      rw [ih ht (r := ⟨_, false⟩) rfl]
+      by_cases hm : Ev.ins .ends ∈ t <;> simp [hm]
+    · exact absurd rfl he.2
 
-theorem Body.opens_of_closed {t : List Ev} (h : Opens .closed t) : Opens .opened t := by
-  rcases h with h | ⟨h, _⟩
-  · exact .inl h
-  · cases h
+/-- With no begin and no failed edge, every path takes part, and the
+transaction open at the start of `t` is closed after it exactly when
+something in `t` ends it. -/
+theorem Body.notOpens_iff {t : List Ev} (h : NoBegin t) : ¬ Opens .inside t ↔ Ev.ins .ends ∈ t := by
+  have := after_noBegin h (r := ⟨true, false⟩) rfl
+  simp only [Opens, Run.inside, this]
+  by_cases he : Ev.ins .ends ∈ t <;> simp [he]
+
+theorem Body.takes_noBegin {t : List Ev} (h : NoBegin t) (r₀ : Run) (hr : r₀.holds = false) :
+    Takes r₀ t := by
+  simp [Takes, after_noBegin h hr]
 
 /-- The last instruction of a block that returns is its `Return`, which the
 rule does not read. -/
@@ -90,25 +114,63 @@ theorem Body.eval_exit {bd : Body} (hwf : bd.wf = true) {r : Nat} (hr : bd.exitO
   rw [← List.dropLast_eq_take]
   conv => lhs; rw [← hsplit]
   rw [hl, List.map_append, ← List.append_assoc, evalT_append (t := u ++ _)]
-  cases h : evalT s (u ++ List.map Ev.ins (bd.g.blk r).instrs.dropLast) <;> rfl
+  cases evalT s (u ++ List.map Ev.ins (bd.g.blk r).instrs.dropLast) <;> rfl
 
-theorem Body.iters_ne_dead {bd : Body} {t : List Ev} (_ : Iters bd t) : evalT .opened t ≠ .dead :=
-  evalT_ne_dead (by decide) t
+/-- The state of a run of the loop: open where nothing in it ends the
+transaction, closed otherwise. -/
+theorem Body.iters_eval {bd : Body} (hwf : bd.wf = true) {t : List Ev} (h : Iters bd t) :
+    evalT (.opened false) t = if Ev.ins .ends ∈ t then .closed false false else .opened false := by
+  have := evalT_of .inside t
+  rw [after_noBegin (noBegin_iters hwf h) rfl] at this
+  rw [show State.opened false = State.of (some .inside) from rfl, this]
+  by_cases he : Ev.ins .ends ∈ t <;> simp [he, State.of, Run.inside]
 
 /-- With no iteration that returns true closed, every run of the loop leaves
 the transaction open. -/
 theorem Body.iters_open {bd : Body} (hwf : bd.wf = true) (he : bd.endsIteration = false) {t : List Ev}
-    (h : Iters bd t) : evalT .opened t = .opened := by
+    (h : Iters bd t) : Ev.ins .ends ∉ t := by
   induction h with
-  | nil => rfl
-  | @next t u r _ hw hx ih =>
+  | nil => simp
+  | @next t u r hit hw hx ih =>
     have hxn : bd.exitOf r ≠ .none := by rw [hx]; decide
-    obtain ⟨hpos, hev⟩ := eval_exit hwf hxn .opened u
-    rw [List.append_assoc, evalT_append, ih, hev]
-    refine Classical.byContradiction fun hn => ?_
-    have hc : bd.g.stateAt .real .opened r ((bd.g.blk r).instrs.length - 1) = .closed :=
-      (Graph.closed_iff (wf_g hwf) (by decide) (by omega)).2
-        ⟨_, ⟨by omega, u, hw, rfl⟩, fun ho => hn ((evalT_opened_iff (by decide) _).2 ho)⟩
+    obtain ⟨hpos, _⟩ := eval_exit hwf hxn (.opened false) u
+    intro hm
+    have hl := ((wf_block hwf (lt_of_exit hwf hxn)).2.2.2.1 hxn).2
+    have hm' : Ev.ins .ends ∈ u ++ ((bd.g.blk r).instrs.take ((bd.g.blk r).instrs.length - 1)).map .ins := by
+      rcases List.mem_append.1 hm with hm | hm
+      · rcases List.mem_append.1 hm with hm | hm
+        · exact absurd hm ih
+        · exact List.mem_append_left _ hm
+      · simp only [List.mem_map] at hm
+        obtain ⟨i, hi, hie⟩ := hm
+        cases hie
+        refine List.mem_append.2 (.inr (List.mem_map.2 ⟨.ends, ?_, rfl⟩))
+        have hne : (bd.g.blk r).instrs ≠ [] := by intro h; rw [h] at hl; simp at hl
+        rw [← List.dropLast_eq_take]
+        rw [← List.dropLast_concat_getLast hne, List.mem_append] at hi
+        rcases hi with hi | hi
+        · simpa using hi
+        · rw [List.getLast?_eq_some_getLast hne, Option.some.injEq] at hl
+          simp [hl] at hi
+    have hnb := (noBegin_walk hwf hw).append (noBegin_instrs hwf r)
+    have hc : (bd.g.stateAt .real (.opened false) r ((bd.g.blk r).instrs.length - 1)).status = .closed :=
+      (Graph.closed_iff (wf_g hwf) .inside (by omega)).2
+        ⟨_, ⟨by omega, u, hw, rfl⟩, takes_noBegin (by
+            intro x hx
+            rcases List.mem_append.1 hx with hx | hx
+            · exact noBegin_walk hwf hw x hx
+            · exact noBegin_instrs hwf r x (by
+                simp only [List.mem_map] at hx ⊢
+                obtain ⟨i, hi, rfl⟩ := hx
+                exact ⟨i, List.mem_of_mem_take hi, rfl⟩)) _ rfl,
+          (notOpens_iff (by
+            intro x hx
+            rcases List.mem_append.1 hx with hx | hx
+            · exact noBegin_walk hwf hw x hx
+            · exact noBegin_instrs hwf r x (by
+                simp only [List.mem_map] at hx ⊢
+                obtain ⟨i, hi, rfl⟩ := hx
+                exact ⟨i, List.mem_of_mem_take hi, rfl⟩))).2 hm'⟩
     have : bd.endsIteration = true := by
       simp only [endsIteration, List.any_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq,
         decide_eq_true_eq]
@@ -119,61 +181,79 @@ theorem Body.iters_open {bd : Body} (hwf : bd.wf = true) (he : bd.endsIteration 
 /-- An iteration that returns true closed is a run of the loop that ends
 closed. -/
 theorem Body.iters_closed {bd : Body} (hwf : bd.wf = true) (he : bd.endsIteration = true) :
-    ∃ t, Iters bd t ∧ evalT .opened t = .closed := by
+    ∃ t, Iters bd t ∧ Ev.ins .ends ∈ t := by
   simp only [endsIteration, List.any_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq,
     decide_eq_true_eq] at he
   obtain ⟨r, _, ⟨hx, hpos⟩, hc⟩ := he
-  obtain ⟨t, ⟨_, u, hw, rfl⟩, hn⟩ :=
-    (Graph.closed_iff (wf_g hwf) (by decide) (by omega)).1 hc
-  have hxn : bd.exitOf r ≠ .none := by rw [hx]; decide
+  obtain ⟨t, ⟨_, u, hw, rfl⟩, _, hn⟩ :=
+    (Graph.closed_iff (wf_g hwf) .inside (by omega)).1 hc
+  have hnb : NoBegin (u ++ ((bd.g.blk r).instrs.take ((bd.g.blk r).instrs.length - 1)).map .ins) := by
+    intro x hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact noBegin_walk hwf hw x hx
+    · exact noBegin_instrs hwf r x (by
+        simp only [List.mem_map] at hx ⊢
+        obtain ⟨i, hi, rfl⟩ := hx
+        exact ⟨i, List.mem_of_mem_take hi, rfl⟩)
   refine ⟨[] ++ u ++ (bd.g.blk r).instrs.map .ins, Iters.next .nil hw hx, ?_⟩
-  rw [List.nil_append, (eval_exit hwf hxn .opened u).2]
-  have h1 := evalT_ne_dead (s := .opened) (by decide)
-    (u ++ ((bd.g.blk r).instrs.take ((bd.g.blk r).instrs.length - 1)).map .ins)
-  have h2 : ¬ evalT .opened (u ++ ((bd.g.blk r).instrs.take
-      ((bd.g.blk r).instrs.length - 1)).map .ins) = .opened :=
-    fun h => hn ((evalT_opened_iff (by decide) _).1 h)
-  revert h1 h2
-  cases evalT .opened _ <;> simp
+  have hm := (notOpens_iff hnb).1 hn
+  simp only [List.nil_append, List.mem_append, List.mem_map] at hm ⊢
+  rcases hm with hm | ⟨i, hi, hie⟩
+  · exact .inl hm
+  · exact .inr ⟨i, List.mem_of_mem_take hi, hie⟩
 
 /-- `InsideBody` is exact: open before an instruction of the body exactly when
 some run of the loop reaches it, and on every such run the transaction is
 open. -/
 theorem Body.inside_iff {bd : Body} (hwf : bd.wf = true) {b i : Nat} (hi : i < (bd.g.blk b).instrs.length) :
-    bd.insideAt .real b i = .opened ↔
-      (∃ t, bd.LoopReaches b i t) ∧ ∀ t, bd.LoopReaches b i t → Opens .opened t := by
+    (bd.insideAt .real b i).status = .opened ↔
+      (∃ t, bd.LoopReaches b i t) ∧ ∀ t, bd.LoopReaches b i t → Opens .inside t := by
+  have hreach : ∀ {t}, bd.g.Reaches b i t → NoBegin t := by
+    rintro t ⟨_, t₀, hw, rfl⟩
+    intro x hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact noBegin_walk hwf hw x hx
+    · exact noBegin_instrs hwf b x (by
+        simp only [List.mem_map] at hx ⊢
+        obtain ⟨i, hi, rfl⟩ := hx
+        exact ⟨i, List.mem_of_mem_take hi, rfl⟩)
+  have opens_iff : ∀ {t}, NoBegin t → (Opens .inside t ↔ Ev.ins .ends ∉ t) := fun h =>
+    ⟨fun ho hm => (notOpens_iff h).2 hm ho, fun hm => Classical.byContradiction fun hn => hm ((notOpens_iff h).1 hn)⟩
   unfold insideAt start
   cases he : bd.endsIteration
   · simp only [ne_eq, reduceCtorEq, not_false_eq_true, Bool.false_eq_true, and_false, ite_false]
-    rw [Graph.inside_iff (wf_g hwf) (by decide) hi]
+    rw [show State.opened false = State.of (some .inside) from rfl,
+      Graph.inside_iff (wf_g hwf) .inside hi]
     constructor
-    · rintro ⟨⟨t₂, hr⟩, hall⟩
+    · rintro ⟨⟨t₂, hr, _⟩, hall⟩
       refine ⟨⟨t₂, [], t₂, .nil, hr, rfl⟩, ?_⟩
       rintro _ ⟨t₁, t₂, hit, hr, rfl⟩
-      rw [← evalT_opened_iff (by decide), evalT_append, iters_open hwf he hit,
-        evalT_opened_iff (by decide)]
-      exact hall t₂ hr
+      refine (opens_iff ((noBegin_iters hwf hit).append (hreach hr))).2 fun hm => ?_
+      rcases List.mem_append.1 hm with hm | hm
+      · exact iters_open hwf he hit hm
+      · exact (opens_iff (hreach hr)).1 (hall t₂ hr (takes_noBegin (hreach hr) _ rfl)) hm
     · rintro ⟨⟨_, t₁, t₂, _, hr, _⟩, hall⟩
-      exact ⟨⟨t₂, hr⟩, fun t₂ hr => by simpa using hall _ ⟨[], t₂, .nil, hr, rfl⟩⟩
+      exact ⟨⟨t₂, hr, takes_noBegin (hreach hr) _ rfl⟩,
+        fun t₂ hr _ => by simpa using hall _ ⟨[], t₂, .nil, hr, rfl⟩⟩
   · simp only [ne_eq, reduceCtorEq, not_false_eq_true, and_self, ite_true]
-    rw [Graph.inside_iff (wf_g hwf) (by decide) hi]
+    rw [show State.closed false false = State.of (some .outside) from rfl,
+      Graph.inside_iff (wf_g hwf) .outside hi]
     constructor
-    · rintro ⟨⟨t₂, hr⟩, hall⟩
+    · rintro ⟨⟨t₂, hr, _⟩, hall⟩
       refine ⟨⟨t₂, [], t₂, .nil, hr, rfl⟩, ?_⟩
       rintro _ ⟨t₁, t₂, hit, hr, rfl⟩
-      rw [← evalT_opened_iff (by decide), evalT_append]
-      have hc := hall t₂ hr
-      have hne := iters_ne_dead hit
-      cases hs : evalT .opened t₁
-      · exact absurd hs hne
-      · exact (evalT_opened_iff (by decide) _).2 (opens_of_closed hc)
-      · exact (evalT_opened_iff (by decide) _).2 hc
+      have hc := hall t₂ hr (takes_noBegin (hreach hr) _ rfl)
+      obtain ⟨x, hx, ho⟩ := hc
+      have := after_noBegin (hreach hr) (r := .outside) rfl
+      rw [this] at hx
+      simp [Run.outside] at hx
+      rw [← hx] at ho
+      cases ho
     · rintro ⟨⟨_, t₁, t₂, _, hr, _⟩, hall⟩
-      refine ⟨⟨t₂, hr⟩, fun t₂ hr => ?_⟩
+      refine ⟨⟨t₂, hr, takes_noBegin (hreach hr) _ rfl⟩, fun t₂ hr _ => ?_⟩
       obtain ⟨tc, hitc, hc⟩ := iters_closed hwf he
       have := hall _ ⟨tc, t₂, hitc, hr, rfl⟩
-      rw [← evalT_opened_iff (by decide), evalT_append, hc] at this
-      exact (evalT_opened_iff (by decide) _).1 this
+      exact absurd (List.mem_append_left _ hc) ((opens_iff ((noBegin_iters hwf hitc).append (hreach hr))).1 this)
 
 /-! ### The ways out by `break`, `goto` and the iterator stopping -/
 
@@ -273,7 +353,7 @@ that holds the loop exactly when some run of the loop after which that
 function goes on, by the iterator stopping, a `break` or a `goto`, may have
 ended it. -/
 theorem Body.yieldEnds_iff {bd : Body} (hwf : bd.wf = true) :
-    bd.yieldEnds .real = true ↔ ∃ l, bd.GoesOnRun l ∧ ¬ Opens .opened l := by
+    bd.yieldEnds .real = true ↔ ∃ l, bd.GoesOnRun l ∧ ¬ Opens .inside l := by
   constructor
   · intro h
     simp only [yieldEnds, goesOn, List.any_eq_true, List.mem_range, Bool.and_eq_true,

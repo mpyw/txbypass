@@ -80,11 +80,11 @@ transaction is closed, before its `Return`. -/
 def Body.endsIteration (bd : Body) : Bool :=
   (List.range bd.g.n).any fun r =>
     bd.exitOf r == .next && decide (0 < (bd.g.blk r).instrs.length) &&
-    bd.g.stateAt .real .opened r ((bd.g.blk r).instrs.length - 1) == .closed
+    (bd.g.stateAt .real (.opened false) r ((bd.g.blk r).instrs.length - 1)).status == .closed
 
 /-- The state at the entry that `InsideBody` solves from last. -/
 def Body.start (bd : Body) (var : BodyVariant) : State :=
-  if var ≠ .noReentry ∧ bd.endsIteration then .closed else .opened
+  if var ≠ .noReentry ∧ bd.endsIteration then .closed false false else .opened false
 
 /-- `InsideBody` (`region.go`): the state before instruction `i` of block `b`. -/
 def Body.insideAt (bd : Body) (var : BodyVariant) (b i : Nat) : State :=

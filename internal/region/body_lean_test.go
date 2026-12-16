@@ -269,7 +269,7 @@ func (c *bodyCase) region() *Region {
 	}
 
 	return &Region{
-		ends: ends, entry: make(map[*ssa.BasicBlock]state), at: make(map[ssa.Instruction]state),
+		ends: ends, entry: make(map[*ssa.BasicBlock]state), at: make(map[ssa.Instruction]status),
 		bodies: make(map[*ssa.Function]bool),
 	}
 }
