@@ -325,23 +325,26 @@ func (c *Closer) closureGivenAway(mc *ssa.MakeClosure, txs []handle.Path, helper
 // one. A transaction kept in a variable assigned twice counts: a commit on
 // a load of it may end the one this region began. So does a phi that one
 // of its edges gives the transaction to, as tx after tx, err = db.Begin()
-// in a loop that commits and begins again.
+// in a loop that commits and begins again, and a field of such a phi, as
+// pop's tx.TX.
 func (c *Closer) within(v ssa.Value, txs []handle.Path) bool {
-	return c.mayHold(v, txs, make(map[*ssa.Phi]bool))
+	return c.mayHold(c.paths.Of(v), txs, make(map[*ssa.Phi]bool))
 }
 
-// mayHold is within, with the phis already read.
-func (c *Closer) mayHold(v ssa.Value, txs []handle.Path, seen map[*ssa.Phi]bool) bool {
-	p := c.paths.Of(v)
+// mayHold is within for the handle p, with the phis already read. A field
+// of a phi is that field of each edge.
+func (c *Closer) mayHold(p handle.Path, txs []handle.Path, seen map[*ssa.Phi]bool) bool {
 	if slices.ContainsFunc(txs, p.Stored) {
 		return true
 	}
 	phi, ok := p.Root().(*ssa.Phi)
-	if !ok || p.Depth() > 0 || seen[phi] {
+	if !ok || seen[phi] {
 		return false
 	}
 	seen[phi] = true
-	return slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool { return c.mayHold(e, txs, seen) })
+	return slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {
+		return c.mayHold(c.paths.Of(e).With(p.Fields()), txs, seen)
+	})
 }
 
 // Export exports the fact of each function of the package that ends a
