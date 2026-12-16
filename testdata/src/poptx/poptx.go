@@ -69,3 +69,46 @@ func FromMap(conns map[string]*pop.Connection, u *User) error {
 		return c.Create(u) // want `^c bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
 	})
 }
+
+// Not reported: a batch loader commits every thousand rows and begins
+// again, as the one in sqltx does. The commit on tx.TX, where tx is either
+// begin's, may end the first (#252).
+func BatchLoader(c *pop.Connection, users []User) error {
+	tx, err := c.NewTransaction()
+	if err != nil {
+		return err
+	}
+	for i, u := range users {
+		if err := tx.Create(&u); err != nil {
+			return err
+		}
+		if i%1000 == 999 {
+			if err := tx.TX.Commit(); err != nil {
+				return err
+			}
+			tx, err = c.NewTransaction()
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return tx.TX.Commit()
+}
+
+// A commit on a field of a connection that is not the transaction, even one
+// assigned again, ends nothing.
+func FieldOfOtherConnection(c *pop.Connection, conns map[string]*pop.Connection, u *User, other bool) error {
+	tx, err := c.NewTransaction()
+	if err != nil {
+		return err
+	}
+	conn := conns["main"]
+	if other {
+		conn = conns["other"]
+	}
+	if err := conn.TX.Commit(); err != nil {
+		return err
+	}
+	c.Create(u) // want `^c bypasses the transaction opened with NewTransaction; use tx instead \[outer-handle\]$`
+	return tx.TX.Commit()
+}

@@ -187,9 +187,10 @@ namespace MayHold
 open Txbypass.Handle
 open Txbypass.Closer
 
-/-- Some run of `v` ends at a root that one of `txs` is, with no field: on a
-graph with no field, every run gives no field, and a value has a run that
-ends at `r` when a path of operands leads to `r`. -/
+/-- Some run of `v` ends at a root that one of `txs` is, with no field: a
+transaction with no field holds every field of it, and on a graph with no
+variable a value has a run that ends at `r` when a path of operands leads to
+`r`. -/
 def runsHold (g : Graph) (txs : List Path) (v : Nat) : Bool :=
   (v :: g.reachSet v).any fun r =>
     g.node r == .root && txs.any fun t => t.base == r && t.fields.isEmpty
@@ -197,7 +198,7 @@ def runsHold (g : Graph) (txs : List Path) (v : Nat) : Bool :=
 /-- `mayhold`: for `{"nodes": [...], "queries": [[v, [t, ...]], ...]}`, with
 nodes as for `walk` and each transaction `t` a value whose handle is a root,
 what `mayHold` answers for `v` and the handles of the `t`s, and whether some
-run of `v` gives one of them (`runs`, read for a graph with no field). -/
+run of `v` gives one of them (`runs`, read for a graph with no variable). -/
 def answer (j : Json) : Except String Json := do
   let g : Graph := ⟨← (← j.getObjValAs? (List Json) "nodes").mapM Walk.nodeOf⟩
   let qs ← j.getObjValAs? (List (Nat × List Nat)) "queries"
