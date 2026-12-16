@@ -31,6 +31,16 @@ func MustBegin(db *sqlx.DB, check bool) error {
 	return tx.Commit()
 }
 
+// MustBegin gives no error result, so a check of tx is not a check of the
+// begin's error.
+func MustBeginNotNil(db *sqlx.DB) error {
+	tx := db.MustBegin()
+	if tx != nil {
+		db.MustExec("SELECT 1") // want `^db bypasses the transaction opened with MustBegin; use tx instead \[outer-handle\]$`
+	}
+	return tx.Commit()
+}
+
 func BeginTxx(ctx context.Context, db *sqlx.DB) error {
 	tx, err := db.BeginTxx(ctx, nil)
 	if err != nil {

@@ -46,9 +46,9 @@ const (
 // the begin failed there, or the error was seen nil before, so no run takes
 // it. all holds the values that hold the begin's error on every such path,
 // and closedAll, where the status is closed, those that hold it on every
-// such path where the transaction is closed. The begin stands for its own
-// error, and a variable in memory for what it holds. A state never changes
-// a set in place: states share them.
+// such path where the transaction is closed. beginErr stands for the
+// begin's own error, and a variable in memory for what it holds. A state
+// never changes a set in place: states share them.
 type state struct {
 	status         status
 	all, closedAll map[ssa.Value]bool
@@ -88,6 +88,12 @@ func meet(a, b map[ssa.Value]bool) map[ssa.Value]bool {
 func (s state) equal(t state) bool {
 	return s.status == t.status && maps.Equal(s.all, t.all) && maps.Equal(s.closedAll, t.closedAll)
 }
+
+// beginErr stands for the begin's error in a state. It is no value of the
+// function: the begin's own value is not its error. For a begin with no
+// error result, as gorm's Begin, that value is the transaction, and a check
+// of it is not a check of the error.
+var beginErr ssa.Value = new(ssa.Const)
 
 // with is s where v holds the begin's error on the paths that x does.
 func (s state) with(v, x ssa.Value) state {
@@ -282,7 +288,8 @@ func (r *Region) endsIteration(body *ssa.Function) bool {
 
 // edge is the state on the edge from p to b. On the edge of a check where
 // the value is set, the paths where it holds the begin's error take no
-// part. Then each φ-node of b takes the value of the edge.
+// part, and so do the paths on the edge of a check where the transaction is
+// nil. Then each φ-node of b takes the value of the edge.
 func (r *Region) edge(p, b *ssa.BasicBlock) state {
 	s := r.entry[p]
 	for _, instr := range p.Instrs {
@@ -293,6 +300,10 @@ func (r *Region) edge(p, b *ssa.BasicBlock) state {
 	}
 	if v, set := check(p, b); set {
 		s = s.failed(r.key(v))
+	} else if v != nil && v == r.tx && r.err != nil {
+		// A begin with an error result gives a nil transaction only where
+		// the error is set.
+		s = s.failed(beginErr)
 	}
 	// The φ-nodes read the edge all at once, so each reads s.
 	i := slices.Index(b.Preds, p)
@@ -315,7 +326,7 @@ func (r *Region) step(instr ssa.Instruction, s state) state {
 	case s.status == dead:
 		return s
 	case instr == r.begin:
-		return state{status: open, all: map[ssa.Value]bool{r.begin: true}}
+		return state{status: open, all: map[ssa.Value]bool{beginErr: true}}
 	case r.endsAt(instr):
 		return state{closed, s.all, s.all}
 	}
@@ -333,11 +344,11 @@ func (r *Region) step(instr ssa.Instruction, s state) state {
 	return s
 }
 
-// key is the value that stands for v in a state: the begin, for the
-// begin's own error, or v.
+// key is the value that stands for v in a state: beginErr, for the begin's
+// own error, or v.
 func (r *Region) key(v ssa.Value) ssa.Value {
 	if r.isBeginErr(v) {
-		return r.begin
+		return beginErr
 	}
 	return v
 }

@@ -319,6 +319,16 @@ An instruction is in the region when some path from the function's entry that ta
 
 The check sees the error set on the true edge of `err != nil`, and on the false edge of `err == nil`. A begin with no error result, as gorm's `Begin`, reports failure in the transaction's `Error` field, so `tx.Error` is its error. That is the field of the begin's value only: `tx.Create(u).Error` is another statement's error. Here `err` is the begin's own error value. A later `err` that another call assigned is another value.
 
+A check of the transaction is not a check of its error. With gorm's `Begin` or sqlx's `MustBegin`, `if tx == nil { return }` and `if tx != nil { ... }` leave the transaction open on both edges. A begin with an error result, as database/sql's, gives a nil transaction only with the error set, so the path where `tx == nil` takes no part, as the path where `err != nil` does:
+
+```go
+tx, err := db.Begin()
+if err != nil || tx == nil {
+	db.Exec(q) // not reported: the begin failed on every path here
+	return
+}
+```
+
 This is decided for each path, not for each check. One check of `err` may see the begin's error on one path and another error on another, as in a loop or after a branch that assigns `err`. Only the paths where it holds the begin's error take no part. A use is in the region when the transaction is open on every path left. A use that only paths where the begin failed reach is not (#261):
 
 ```go

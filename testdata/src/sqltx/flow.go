@@ -525,6 +525,38 @@ func CommittedThenFailed(db *sql.DB, done bool, check func() error) {
 	_ = tx.Rollback()
 }
 
+// database/sql gives a nil transaction only with an error, so the paths
+// where tx is nil take no part, as those where err is set.
+func FailedOrNilTx(db *sql.DB) {
+	tx, err := db.Begin()
+	if err != nil || tx == nil {
+		db.Exec("only where the begin failed")
+		return
+	}
+	db.Exec("after") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	_ = tx.Commit()
+}
+
+// The same, with tx checked first.
+func NilTxOrFailed(db *sql.DB) {
+	tx, err := db.Begin()
+	if tx == nil || err != nil {
+		db.Exec("only where the begin failed")
+		return
+	}
+	db.Exec("after") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	_ = tx.Commit()
+}
+
+// The use under "tx != nil" stays inside.
+func NotNilTx(db *sql.DB) {
+	tx, _ := db.Begin()
+	if tx != nil {
+		db.Exec("inside") // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	}
+	_ = tx.Commit()
+}
+
 // A check may name nil first.
 func NilFirst(db *sql.DB) {
 	tx, err := db.Begin()

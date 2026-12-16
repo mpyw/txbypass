@@ -22,7 +22,10 @@ model takes from it, and every theorem assumes it:
 
 A check of `err` is data of the graph (`Block.failed`), as the comparison
 is in the SSA. Whether it sees the begin's error is not: that is a fact of
-each path, which `solve` follows in its state (#261).
+each path, which `solve` follows in its state (#261). Go also reads
+`tx == nil`, for a begin with an error result, as a check that sees the
+error set: database/sql gives a nil transaction only with an error. A check
+of any other value, as `tx == nil` after gorm's `Begin`, has no `failed`.
 -/
 
 namespace Txbypass.Region

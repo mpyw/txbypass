@@ -643,6 +643,17 @@ control "Go: the region reads the begin's error only as the value itself, not th
     's/(case \*ssa\.UnOp:\n\t\tif instr\.Op == token\.MUL) \{/$1 \&\& false {/' \
     "${analyzerdiff[@]}"
 
+# The fixtures. The differential tests and the oracle generate only begins
+# of database/sql, which give an error result and never a check of tx, so
+# only the fixtures of gorm, sqlx and database/sql see these.
+fixtures=(go test -count=1 -run '^TestAnalyzer$' .)
+control "Go: the begin's own value stands for its error, so a check of gorm's tx is read as a check of the error" internal/region/region.go \
+    's/if r\.isBeginErr\(v\) \{\n\t\treturn beginErr/if r.isBeginErr(v) || v == r.begin {\n\t\treturn beginErr/' \
+    "${fixtures[@]}"
+control "Go: the edge where a begin with an error result gives a nil tx takes part" internal/region/region.go \
+    's/\} else if v != nil && v == r\.tx && r\.err != nil \{/} else if v != nil \&\& v == r.tx \&\& r.err != nil \&\& false {/' \
+    "${fixtures[@]}"
+
 # The oracle. TestAnalyzerAgreesWithRuns runs generated functions on stub
 # handles, and holds every answer of the analyzer to the runs. Each bug is in
 # code that no differential test reaches: the Lean walk takes no variable in

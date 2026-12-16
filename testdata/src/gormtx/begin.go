@@ -1,6 +1,10 @@
 package gormtx
 
-import "gorm.io/gorm"
+import (
+	"log"
+
+	"gorm.io/gorm"
+)
 
 // ===== gorm's Begin =====
 
@@ -47,6 +51,53 @@ func ManualFailed(db *gorm.DB, u *User) error {
 		return tx.Error
 	}
 	db.Create(u) // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	return tx.Commit().Error
+}
+
+// Begin gives no error result, so a check of tx is not a check of the
+// begin's error: the code after it is inside.
+func ManualNilChecked(db *gorm.DB, u *User) error {
+	tx := db.Begin()
+	if tx == nil {
+		return nil
+	}
+	db.Create(u) // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	return tx.Commit().Error
+}
+
+// The same, with the use under "!= nil".
+func ManualNotNil(db *gorm.DB, u *User) error {
+	tx := db.Begin()
+	if tx != nil {
+		db.Create(u) // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	}
+	return tx.Commit().Error
+}
+
+// The same, with the transaction in memory, as a deferred literal reads it.
+func ManualNilCheckedCaptured(db *gorm.DB, u *User) error {
+	tx := db.Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+	if tx == nil {
+		return nil
+	}
+	db.Create(u) // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	return tx.Commit().Error
+}
+
+// A failure that is only logged, and then a check of tx.
+func ManualLoggedThenNotNil(db *gorm.DB, u *User) error {
+	tx := db.Begin()
+	if tx.Error != nil {
+		log.Println(tx.Error)
+	}
+	if tx != nil {
+		db.Create(u) // want `^db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+	}
 	return tx.Commit().Error
 }
 
