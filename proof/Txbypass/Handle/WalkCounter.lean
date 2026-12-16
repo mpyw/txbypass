@@ -11,18 +11,18 @@ Each graph passes `Graph.exact`.
 
 | Graph | Memory | What it answers |
 | --- | --- | --- |
-| `leanDeep` | `real`, the walk at `main` | φ-node 1 for φ-node 5, so 1 and 5 are one handle, where the rule keeps them apart. Issue #241 |
+| `leanDeep` | `depthOnly`, as `main` before #241 | φ-node 1 for φ-node 5, so 1 and 5 are one handle, where the rule keeps them apart |
 | `loopBack` | `keepLeaning`, as #113 | φ-node 1 is a root of its own, though every run gives `db` |
 | `loopBack` | `anyWay` | the same |
-| `noLow` | `leanedNoLow` | φ-node 3 is a root of its own, though every run gives `db` |
 
-On `leanDeep`, the walk that reuses only own answers (`ownOnly`) gives the
-rule's answer.
+On `leanDeep`, the walk at `main`, which reuses a leaning answer only on the
+way it was read on, gives the rule's answer, and so does the walk that reuses
+only own answers (`ownOnly`).
 -/
 
 namespace Txbypass.Handle
 
-/-! ### The walk at `main`: an answer kept while a deeper φ-node was on the way -/
+/-! ### An answer kept while a deeper φ-node was on the way (#241) -/
 
 /-- Node 0 is `db`, node 2 `db.a`. Read from φ-node 5, the walk reaches
 φ-node 3 through 1 and 4, with 5, 1 and 4 on the way. Both edges of 3 come
@@ -34,15 +34,17 @@ def leanDeep : Graph := ⟨[.root, .phi [2, 4, 2], .field 0 0, .phi [5, 4], .phi
 
 theorem leanDeep_exact : leanDeep.exact = true := by decide
 
-/-- `Of` makes φ-nodes 1 and 5 one handle, and the rule two. Neither is a
-handle: two runs of 5 give `db` and `db.a`. The walk that reuses only own
-answers gives the rule's answer. -/
-theorem walk_off_rule :
-    leanDeep.walk 5 = ⟨1, []⟩ ∧ leanDeep.walk 1 = ⟨1, []⟩ ∧
+/-- Reusing a leaning answer while the value it leans on is at its depth
+makes φ-nodes 1 and 5 one handle, and the rule two. Neither is a handle: two
+runs of 5 give `db` and `db.a`. The walk at `main` gives the rule's answer,
+and so does the walk that reuses only own answers. -/
+theorem depthOnly_off_rule :
+    leanDeep.walkWith .depthOnly 5 = ⟨1, []⟩ ∧ leanDeep.walk 1 = ⟨1, []⟩ ∧
+    leanDeep.walk 5 = ⟨5, []⟩ ∧
     leanDeep.of 5 = ⟨5, []⟩ ∧ leanDeep.of 1 = ⟨1, []⟩ ∧
     leanDeep.walkWith .ownOnly 5 = ⟨5, []⟩ ∧
     Run leanDeep [] 5 0 [] ∧ Run leanDeep [] 5 0 [0] := by
-  refine ⟨by decide, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_, ?_⟩
   · have h4 : Run leanDeep [] 4 0 [] := .phi (e := 0) (by simp) rfl (by decide) (.root rfl)
     have h1 : Run leanDeep [] 1 0 [] := .phi (e := 4) (by simp) rfl (by decide) h4
     exact .phi (e := 1) (by simp) rfl (by decide) h1
@@ -69,22 +71,6 @@ theorem keepLeaning_incomplete :
   have h : loopBack.of 1 = ⟨0, []⟩ := by decide
   refine ⟨by decide, by decide, by decide, fun r gs hr => ?_⟩
   have := Graph.handle_sound (g := loopBack) (by decide) (v := 1) (by rw [h]; decide) hr
-  rw [h] at this
-  exact this
-
-/-- Two loops that share φ-node 5. -/
-def noLow : Graph := ⟨[.root, .phi [2, 4, 0], .phi [5, 0], .phi [1, 5], .phi [5], .phi [1, 4]]⟩
-
-theorem noLow_exact : noLow.exact = true := by decide
-
-/-- A leaning answer reused without lowering `low` lets φ-node 3 keep an answer
-that leaned on a φ-node no longer on the way. Every run of 3 gives `db`. -/
-theorem leanedNoLow_incomplete :
-    noLow.walk 3 = ⟨0, []⟩ ∧ noLow.walkWith .leanedNoLow 3 = ⟨3, []⟩ ∧
-    ∀ r gs, Run noLow [] 3 r gs → r = 0 ∧ gs = [] := by
-  have h : noLow.of 3 = ⟨0, []⟩ := by decide
-  refine ⟨by decide, by decide, fun r gs hr => ?_⟩
-  have := Graph.handle_sound (g := noLow) (by decide) (v := 3) (by rw [h]; decide) hr
   rw [h] at this
   exact this
 
