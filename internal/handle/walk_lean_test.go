@@ -271,18 +271,18 @@ func walkLeanInts(xs []int) string {
 	return string(b)
 }
 
-// walkLeanModelPath spells a handle of the model as walkLeanPath does, and
-// returns its root.
-func walkLeanModelPath(p [2]json.RawMessage) (string, int) {
+// walkLeanModelPath spells a handle of the model as walkLeanPath does.
+func walkLeanModelPath(p [2]json.RawMessage) string {
 	var base int
 	var fields []int
 	_ = json.Unmarshal(p[0], &base)
 	_ = json.Unmarshal(p[1], &fields)
-	return fmt.Sprintf("[%d,%s]", base, walkLeanInts(fields)), base
+	return fmt.Sprintf("[%d,%s]", base, walkLeanInts(fields))
 }
 
 // walkLeanDeep is leanDeep of proof/Txbypass/Handle/WalkCounter.lean, where
-// Of gives φ-node 5 the handle of φ-node 1, and the rule its own.
+// Of gave φ-node 5 the handle of φ-node 1, and the rule its own, before #241
+// was fixed.
 var walkLeanDeep = []walkLeanNode{
 	{kind: "root"},
 	{kind: "phi", edges: []int{2, 4, 2}},
@@ -296,16 +296,9 @@ var walkLeanDeep = []walkLeanNode{
 // walkLeanMax values of a kind.
 const walkLeanGraphs = 200000
 
-// walkLeanRuleCeiling is how many values of the exact graphs may get from Of
-// a handle other than the rule's, Graph.of. Each is a φ-node that both
-// answer, so neither is a handle: the walk reuses an answer that leans on a
-// φ-node at its depth, though it also read a φ-node deeper on the way that
-// is no longer there (issue #241). Lower it when the count falls.
-const walkLeanRuleCeiling = 5
-
 // TestWalkAgreesWithLean holds Of to the walk of the Lean model, with its
 // memory, on every generated graph, and to the rule of the model on the
-// graphs that pass Graph.exact, but for a counted few φ-nodes.
+// graphs that pass Graph.exact.
 func TestWalkAgreesWithLean(t *testing.T) {
 	ps := walkLeanBuild(t)
 	r := rand.New(rand.NewPCG(235, 3))
@@ -324,19 +317,18 @@ func TestWalkAgreesWithLean(t *testing.T) {
 		for v := range g {
 			p := paths.Of(vals[v])
 			got := ps.walkLeanPath(vals, p)
-			want, _ := walkLeanModelPath(answers[i].Walk[v])
+			want := walkLeanModelPath(answers[i].Walk[v])
 			if got != want {
 				failed++
 				if failed <= 5 {
 					t.Errorf("graph %s, value %d: Of gives %s, the Lean walk %s", walkLeanJSON(g), v, got, want)
 				}
 			}
-			rule, ruleBase := walkLeanModelPath(answers[i].Rule[v])
+			rule := walkLeanModelPath(answers[i].Rule[v])
 			if answers[i].Exact && got != rule {
 				offRule++
-				_, gotPhi := p.base.(*ssa.Phi)
-				if !gotPhi || len(p.fields) > 0 || g[ruleBase].kind != "phi" {
-					t.Errorf("graph %s, value %d: Of gives %s, the rule %s, and one of them is a handle", walkLeanJSON(g), v, got, rule)
+				if offRule <= 5 {
+					t.Errorf("graph %s, value %d: Of gives %s, the rule %s", walkLeanJSON(g), v, got, rule)
 				}
 			}
 		}
@@ -344,9 +336,9 @@ func TestWalkAgreesWithLean(t *testing.T) {
 	if failed > 0 {
 		t.Errorf("Of and the Lean walk differ on %d values", failed)
 	}
-	t.Logf("%d graphs, %d of them exact; Of differs from the rule on %d values of the exact ones", len(graphs), exact, offRule)
-	if offRule > walkLeanRuleCeiling {
-		t.Errorf("Of differs from the rule on %d values of the exact graphs, more than the ceiling of %d", offRule, walkLeanRuleCeiling)
+	t.Logf("%d graphs, %d of them exact", len(graphs), exact)
+	if offRule > 0 {
+		t.Errorf("Of differs from the rule on %d values of the exact graphs", offRule)
 	}
 	if exact < len(graphs)/10 {
 		t.Errorf("only %d of %d graphs are exact", exact, len(graphs))

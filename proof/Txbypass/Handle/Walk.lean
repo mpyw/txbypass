@@ -9,7 +9,9 @@ import Txbypass.Handle.Rule
 `walk`: `phis`, `leans` and `low`. The way, `walk.on` and `walk.way`, is an
 argument, innermost first as in `Rule.lean`, since the Go code pushes it on
 the way in and pops it on the way out. A value's depth in Go is its place in
-`walk.way` counted from 1, which is `depth` below.
+`walk.way` counted from 1, which is `depth` below. Go keeps an id for each
+way, not its values: two ways have one id just when they hold the same
+values in order, so `l.way = W` here is `l.way == w.id()` there.
 
 The recursion ends by a measure, not by fuel: a φ-node or a variable is put
 on the way only when it is not on it, and a copy or a field reads a value
@@ -24,11 +26,14 @@ read as a root.
 
 namespace Txbypass.Handle
 
-/-- An answer kept while `on` is on the way at `depth`: `leaning`
-(`handle.go`). -/
+/-- An answer kept while the way is `way`: `leaning` (`handle.go`). It leans
+on the value at `depth` of the way, which only the wrong ways of `Memo` read:
+the walk at `main` reuses it only on the way it was read on, and does not
+lower `low`, since each φ-node on the way was on it when the answer was read,
+and its `low` was lowered then. -/
 structure Leaning where
   path : Path
-  on : Nat
+  way : List Nat
   depth : Nat
   deriving DecidableEq, Repr
 
@@ -55,12 +60,16 @@ def depth (W : List Nat) (v : Nat) : Nat := W.length - W.idxOf v
 /-- The value at depth `d` of the way. -/
 def atDepth (W : List Nat) (d : Nat) : Option Nat := W.reverse[d - 1]?
 
-/-- `walk.leaned`: the answer kept for `v`, while what it leans on is still
-at its depth on the way `W`. -/
-def Mem.leaned (m : Mem) (W : List Nat) (v : Nat) : Option Leaning :=
+/-- `walk.leaned`: the answer kept for `v`, while the way `W` is the way it
+was read on. With `depthOnly`, while the value it leans on is still at its
+depth (#241). -/
+def Mem.leaned (m : Mem) (depthOnly : Bool) (W : List Nat) (v : Nat) : Option Leaning :=
   match m.leans.lookup v with
   | none => none
-  | some l => if l.depth ≤ W.length ∧ atDepth W l.depth = some l.on then some l else none
+  | some l =>
+    if depthOnly then
+      if l.depth ≤ W.length ∧ atDepth W l.depth = atDepth l.way l.depth then some l else none
+    else if l.way = W then some l else none
 
 /-- `walk.leave`: given the low to restore, and the way `W` the value leaves
 to, the memory after it leaves, its `lean` and whether it is `own`. `d` is
@@ -125,9 +134,10 @@ inductive Memo where
   | keepLeaning
   /-- A leaning answer is reused whatever is at its depth on the way. -/
   | anyWay
-  /-- A leaning answer is reused without lowering `low`, so the φ-node that
-  reuses it may keep its answer as its own. -/
-  | leanedNoLow
+  /-- A leaning answer is reused while the value it leans on is still at its
+  depth, though it may have met a value deeper on the way that is no longer
+  there, as `main` did before #241 was fixed. -/
+  | depthOnly
   /-- Only own answers, `walk.phis`, are reused. -/
   | ownOnly
   /-- No answer is reused. This walk is the rule: `Graph.walk_none`. -/
@@ -224,9 +234,9 @@ def Graph.walkOf (g : Graph) (mv : Memo) :
         if hv : v ∈ W then (⟨v, []⟩, { m with low := some (lowMin m.low (depth W v)) })
         else
           match (if mv = .ownOnly ∨ mv = .none then none
-              else if mv = .anyWay then m.leans.lookup v else m.leaned W v) with
+              else if mv = .anyWay then m.leans.lookup v else m.leaned (mv = .depthOnly) W v) with
           | some l =>
-            (l.path, if mv = .leanedNoLow then m else { m with low := some (lowMin m.low l.depth) })
+            (l.path, if mv = .real then m else { m with low := some (lowMin m.low l.depth) })
           | none =>
             let r := g.walkEdges mv k (v :: W) v es (by
               have := (g.measure_push hv (g.node_lt (by simp [h])) hk 0).2
@@ -236,7 +246,7 @@ def Graph.walkOf (g : Graph) (mv : Memo) :
             if own ∨ mv = .keepLeaning then (p, { m' with phis := (v, p) :: m'.phis })
             else
               let d := lean.getD 0
-              (p, { m' with leans := (v, ⟨p, (atDepth W d).getD 0, d⟩) :: m'.leans })
+              (p, { m' with leans := (v, ⟨p, W, d⟩) :: m'.leans })
 
 /-- The loop of `samePhi` (`handle.go`): each edge in order, until two that
 do not come back differ. `W` holds the φ-node `v`. -/

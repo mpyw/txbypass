@@ -213,14 +213,14 @@ walkdiff=(bash -c 'cd proof && lake build txbypassmodel >/dev/null 2>&1 && cd ..
 # Each bug is a plausible slip in the memory of the walk, in
 # internal/handle/handle.go.
 control "an answer that leans on a φ-node still on the way is kept as its own, as #113 kept one" internal/handle/handle.go \
-    's/if lean, own := w\.leave\(v, low\); own \{/if lean, own := w.leave(v, low); own || lean > 0 {/' \
+    's/if w\.leave\(v, low\) \{/if w.leave(v, low) || v != nil {/' \
     "${walkdiff[@]}"
-control "a leaning answer is reused whatever is at its depth on the way" internal/handle/handle.go \
-    's/if !ok \|\| l\.depth > len\(w\.way\) \|\| w\.way\[l\.depth-1\] != l\.on \{/if !ok {/' \
+control "a way is known by the value on top of it alone, so a leaning answer is reused on a way that differs below, as before #241" internal/handle/handle.go \
+    's/step := wayStep\{w\.id\(\), v\}/step := wayStep{0, v}/' \
     "${walkdiff[@]}"
-control "a leaning answer is reused without lowering low" internal/handle/handle.go \
-    's/\n\tw\.low = min\(w\.low, l\.depth\)//' \
-    "${walkdiff[@]}"
+control "the id of the way is found by a scan of the way, so Of is quadratic in the branches of a loop, as #241 made it" internal/handle/handle.go \
+    's/return w\.way\[len\(w\.way\)-1\]/return w.way[slices.Index(w.way, w.way[len(w.way)-1])]/' \
+    go test -count=1 -run '^TestOfLinearInBranches$' ./internal/handle
 control "a value met on the way does not lower low" internal/handle/handle.go \
     's/\tif ok \{\n\t\tw\.low = min\(w\.low, d\)\n\t\}/\t_ = d/' \
     "${walkdiff[@]}"
@@ -237,8 +237,8 @@ control "a φ-node whose every edge comes back is the innermost φ-node it comes
 # The port of the walk, in proof/Txbypass/Handle/Walk.lean. A slip there
 # makes the port differ from the Go code, or makes a graph of
 # WalkCounter.lean or Graph.walk_none false of it.
-control "the port reuses a leaning answer whatever is at its depth" proof/Txbypass/Handle/Walk.lean \
-    's/if l\.depth ≤ W\.length ∧ atDepth W l\.depth = some l\.on then some l else none/some l/' \
+control "the port reuses a leaning answer once a value deeper on its way has left it" proof/Txbypass/Handle/Walk.lean \
+    's/else if l\.way = W then some l else none/else if l.way.drop (l.way.length - W.length) = W then some l else none/' \
     ./proof/verify.sh
 control "the port's leave does not pass the lean to the value below it" proof/Txbypass/Handle/Walk.lean \
     's/let low\x27 := if own then low else some \(lowMin low \(m\.low\.getD 0\)\)/let low\x27 := low/' \

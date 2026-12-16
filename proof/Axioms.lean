@@ -2,6 +2,7 @@ import Txbypass
 
 #print axioms Txbypass.Handle.bound_push
 #print axioms Txbypass.Handle.dag_exact
+#print axioms Txbypass.Handle.depthOnly_off_rule
 #print axioms Txbypass.Handle.field_loop_unsound
 #print axioms Txbypass.Handle.fieldLoop_wf
 #print axioms Txbypass.Handle.filter_length_lt
@@ -38,12 +39,10 @@ import Txbypass
 #print axioms Txbypass.Handle.Inv.step
 #print axioms Txbypass.Handle.keepLeaning_incomplete
 #print axioms Txbypass.Handle.leanDeep_exact
-#print axioms Txbypass.Handle.leanedNoLow_incomplete
 #print axioms Txbypass.Handle.List.idxOf_cons_ne'
 #print axioms Txbypass.Handle.loopBack_exact
 #print axioms Txbypass.Handle.nested_exact
 #print axioms Txbypass.Handle.noBack_incomplete
-#print axioms Txbypass.Handle.noLow_exact
 #print axioms Txbypass.Handle.Reach.head
 #print axioms Txbypass.Handle.Reach.trans
 #print axioms Txbypass.Handle.Res.self
@@ -72,7 +71,6 @@ import Txbypass
 #print axioms Txbypass.Handle.Variant.scanStep_fst
 #print axioms Txbypass.Handle.varLoop_runs
 #print axioms Txbypass.Handle.varLoop_wf
-#print axioms Txbypass.Handle.walk_off_rule
 #print axioms Txbypass.Handle.WayIn.length_lt
 #print axioms Txbypass.Handle.WayIn.push
 #print axioms Txbypass.Handle.WayOK.cons

@@ -23,7 +23,7 @@ The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go
 | `Counter.lean` | A graph for each rejected rule (#85, #97, #113), and for the two limits of the theorems (#236, #237) |
 | `Walk.lean` | The walk of `Of` with its memory (`phis`, `leans`, `low`), on a bound above a measure, so it ends on every graph. `Memo` holds the ways of reusing an answer |
 | `WalkRule.lean` | `Graph.walk_none`: the walk that reuses no answer is the rule of `Rule.lean` |
-| `WalkCounter.lean` | `walk_off_rule`: the walk at `main` makes two φ-nodes one handle where the rule keeps them apart (#241). A graph for each wrong way to reuse an answer |
+| `WalkCounter.lean` | A graph for each wrong way to reuse an answer. `depthOnly_off_rule`: reused while only the φ-node it leans on stays at its depth, as before #241, an answer makes two φ-nodes one handle, where the rule and the walk at `main` keep them apart |
 
 The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region.go`).
 
@@ -36,7 +36,7 @@ The slice in `proof/Txbypass/Region/` is `region.solve` (`internal/region/region
 | `Exact.lean` | `Graph.inside_iff` and `Graph.closed_iff`: open, and closed, exactly as on every path from the entry |
 | `Counter.lean` | A graph for each guard: open on some path, the failed edge, the start state `dead`, a call that never returns |
 
-Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives a handle exactly when the rule does (step 3, tested on generated graphs); errors in memory, range-over-func bodies, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); errors in memory, range-over-func bodies, the closer, and bound values (steps 4 to 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
 ## Prove both directions
 
@@ -74,7 +74,7 @@ If a PR changes `internal/handle/handle.go`, change the port (`Rule.lean`) in th
 
 ## What Lean can't reach
 
-Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. It also counts the values where `Of` and the rule differ, against a ceiling (#241). The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
+Lean proves facts about the model. Whether the model matches the code is settled by a differential test. `TestSolveAgreesWithLean` (`internal/region/region_lean_test.go`, tag `leanmodel`) builds the real SSA of generated functions, runs `solve`, and compares the state before every instruction with `txbypassmodel`, the model built from `proof/Main.lean`. It needs `TXBYPASS_LEAN_MODEL` set to that binary. `TestWalkAgreesWithLean` (`internal/handle/walk_lean_test.go`) lays generated graphs onto SSA values and holds `Of` to the walk of `Walk.lean`. On the graphs that pass `Graph.exact`, it also holds `Of` to the rule. The rest of the handle port is read against the Go by hand: each definition cites its Go line. Whether the model of SSA matches `go/ssa` is settled by nothing. The model states what it takes of the builder in the header of `Model.lean`. When someone asks whether the proofs are enough, answer for each link, and say which link covers each claim.
 
 ## Running it
 
