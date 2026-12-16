@@ -515,6 +515,18 @@ func (s *Store) beginSunkLater(ctx context.Context) (tx *sql.Tx, err error) {
 	return tx, err
 }
 
+// beginLooped returns its named error after a loop that does not store it.
+func (s *Store) beginLooped(ctx context.Context, n int) (tx *sql.Tx, err error) { // want beginLooped:`^begins\[p0\.db\]$`
+	defer func() { _ = err }()
+	tx, err = s.db.BeginTx(ctx, nil)
+	for i := 0; i < n; i++ {
+		ctx = context.WithValue(ctx, ctxKey{}, i)
+	}
+	return tx, err
+}
+
+type ctxKey struct{}
+
 func (s *Store) Rewritten(ctx context.Context) error {
 	early, err := s.beginNamedEarly(ctx)
 	if err != nil {
@@ -562,6 +574,14 @@ func (s *Store) Rewritten(ctx context.Context) error {
 	}
 	s.db.ExecContext(ctx, "q")
 	if err := sunk.Commit(); err != nil {
+		return err
+	}
+	looped, err := s.beginLooped(ctx, 2)
+	if err != nil {
+		return err
+	}
+	s.db.ExecContext(ctx, "q") // want `^s\.db bypasses the transaction opened with beginLooped; use looped instead \[outer-handle\]$`
+	if err := looped.Commit(); err != nil {
 		return err
 	}
 	sunkLater, err := s.beginSunkLater(ctx)

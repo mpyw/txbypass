@@ -367,11 +367,7 @@ func requiresFailure(instr ssa.Instruction) (ssa.Value, bool) {
 	if fn == nil || fn.Pkg == nil || fn.Pkg.Pkg.Path() != "github.com/stretchr/testify/require" || !requireFailures[fn.Name()] {
 		return nil, false
 	}
-	args := call.Common().Args
-	if len(args) < 2 {
-		return nil, false
-	}
-	return args[1], true
+	return call.Common().Args[1], true
 }
 
 // endsAt reports whether instr may end the transaction, as closer says.

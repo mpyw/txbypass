@@ -525,6 +525,16 @@ func CommittedThenFailed(db *sql.DB, done bool, check func() error) {
 	_ = tx.Rollback()
 }
 
+// A check may name nil first.
+func NilFirst(db *sql.DB) {
+	tx, err := db.Begin()
+	if nil != err {
+		db.Exec("only where the begin failed")
+		return
+	}
+	_ = tx.Commit()
+}
+
 // A variable in memory stored on one path only, compared with nil while the
 // transaction is open, is not the begin's error.
 func StoredOnOnePath(db *sql.DB, retry bool) (err error) {
