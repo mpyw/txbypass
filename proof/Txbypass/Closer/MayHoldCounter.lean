@@ -9,9 +9,8 @@ import Txbypass.Closer.MayHoldExact
 | `fieldOfTwoBegins` | `mayHold` at `main` reads on only from a handle with no field | a commit on `tx.TX`, where `tx` is a φ-node of two begins, ends neither |
 
 The second is a gap of the rule at `main`: pop's `tx.TX.Commit()` in a loop
-that commits and begins again ends nothing. It is filed as an issue, and
-left out of the theorems: `mayHold_complete` reads on only from a handle with
-no field.
+that commits and begins again ends nothing (#252). The theorems leave it
+out: `mayHold_complete` reads on only from a handle with no field.
 -/
 
 namespace Txbypass.Closer

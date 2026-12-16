@@ -22,6 +22,29 @@ namespace Txbypass.Closer
 
 open St
 
+/-- The runs are the least fixpoint of the rule: `Ends` is a fixpoint, and
+every set of keys the rule keeps holds it. -/
+theorem Prog.ends_lfp (p : Prog) :
+    (∀ k, p.Ends k ↔ p.Step p.Ends k) ∧
+      ∀ X : Nat → Prop, (∀ k, p.Step X k → X k) → ∀ k, p.Ends k → X k := by
+  refine ⟨fun k => ⟨fun h => ?_, fun ⟨it, hit, h⟩ => ?_⟩, fun X hX k h => ?_⟩
+  · cases h with
+    | direct h => exact ⟨_, h, .inl rfl⟩
+    | call h hc he => exact ⟨_, h, .inr ⟨_, hc, he⟩⟩
+    | closure h hc he => exact ⟨_, h, rfl, _, hc, he⟩
+  · cases it with
+    | call d ks =>
+      rcases h with rfl | ⟨c, hc, he⟩
+      · exact .direct hit
+      · exact .call hit hc he
+    | closure ks away =>
+      obtain ⟨rfl, c, hc, he⟩ := h
+      exact .closure hit hc he
+  · induction h with
+    | direct h => exact hX _ ⟨_, h, .inl rfl⟩
+    | call h hc _ ih => exact hX _ ⟨_, h, .inr ⟨_, hc, ih⟩⟩
+    | closure h hc _ ih => exact hX _ ⟨_, h, rfl, _, hc, ih⟩
+
 /-- Every key an item of a key in range names is in range. -/
 theorem Prog.wf_keys {p : Prog} (hw : p.wf = true) {k : Nat} (hk : k < p.n) :
     ∀ it ∈ p.body k, ∀ c ∈ it.keys, c < p.n := by

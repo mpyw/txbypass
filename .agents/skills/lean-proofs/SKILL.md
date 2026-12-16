@@ -52,7 +52,19 @@ The slice in `proof/Txbypass/Memory/` is `region.Stored` and `program.LastStored
 | `Exact.lean` | `Graph.stored_iff` |
 | `Counter.lean` | A graph for each guard: the walk to the predecessors (#26), the entry holds nothing (#45), a block met again, a load met again |
 
-Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); the closer and bound values (steps 6 and 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
+The slice in `proof/Txbypass/Closer/` is `txcloser`: `rootEnds`, `solve` and `mayHold` (`internal/txcloser/closer.go`).
+
+| File | Holds |
+| --- | --- |
+| `Model.lean` | Keys and their items: a call (ends the root by itself, and the keys it gives the root to), a literal made and used (its keys, and whether it is given away). `Prog.wf`. `Prog.Ends`, the runs: a chain of calls to one that ends the root |
+| `Solve.lean` | The port of `rootEnds` and `solve`: `known`, `order`, `settled`, keys added while a pass runs, and a count of reads. `Variant` holds a pass that reads only the keys it began with, and a fixpoint that reads every key (#65) |
+| `Read.lean`, `Exact.lean` | What one read does, and `Prog.asks_exact`: for every order of questions, every answer is the runs'. `Prog.ends_lfp`: the runs are the least fixpoint |
+| `Cost.lean` | `Prog.asks_reads`: at most `(E + 1) · K` reads |
+| `Old.lean`, `Counter.lean` | The closer before #57, with the rules of #25 and #41, and a program for each rejected rule (#25, #44, #65, the snapshot pass) |
+| `Hold.lean`, `MayHold.lean`, `MayHoldExact.lean` | The port of `mayHold` over the value graph of `Handle/`. `mayHold_sound` (a yes is a run), `mayHold_complete` (`seen` loses nothing), `mayHold_two_begins` (#112) |
+| `MayHoldCounter.lean` | The rule before #112, and a field of a φ-node of two begins, which `mayHold` misses (#252) |
+
+Not proved yet, in roadmap order: that reusing own answers alone (`Memo.ownOnly`) gives the answer of `Rule.lean`, and that the walk at `main` gives the answer of the rule (step 3, tested on generated graphs); bound values (step 7); the differential test and the oracle (steps 8 and 9). A claim with no theorem is checked by the fixtures only.
 
 ## Prove both directions
 
