@@ -20,7 +20,7 @@ import (
 // root is fixed there (see Paths.fixed). Otherwise the load is a root of
 // its own. A nil read is left out: a use of it panics.
 //
-// The Lean model is the load node of proof/Txbypass/Handle/Model.lean.
+// The Lean model is in proof/Txbypass/Handle/Load.lean.
 
 // stale is a load of a variable with one store that the store does not
 // dominate, with the blocks between the store and the load.
@@ -60,7 +60,7 @@ func (ps *Paths) readStale(v *ssa.UnOp) *stale {
 		return nil
 	}
 	st := whole[0]
-	if dominates(st, at) {
+	if dominates(st, at) || guardedStore(st.Block(), at.Block()) {
 		return nil
 	}
 	s := &stale{alloc: a, store: st, at: at, fwd: make(map[*ssa.BasicBlock]bool), bwd: make(map[*ssa.BasicBlock]bool)}
@@ -115,6 +115,25 @@ func loadAt(x ssa.Value, v ssa.Instruction) (*ssa.Alloc, ssa.Instruction, bool) 
 			return nil, nil, false
 		}
 	}
+}
+
+// guardedStore reports whether the sole entry to the store is one
+// branch of a test of a parameter that every path to the load takes.
+// The parameter is an SSA value fixed for this invocation. Once a store
+// has run, every visit to the test must take the same branch. Otherwise
+// the load has only the initial nil to read. A load in the test block
+// itself precedes the branch.
+func guardedStore(store, load *ssa.BasicBlock) bool {
+	if store == load || len(store.Preds) != 1 {
+		return false
+	}
+	test := store.Preds[0]
+	branch, ok := test.Instrs[len(test.Instrs)-1].(*ssa.If)
+	if ok && test != load && test.Dominates(load) {
+		_, param := branch.Cond.(*ssa.Parameter)
+		return param
+	}
+	return false
 }
 
 // dominates reports whether every path to b runs a first.

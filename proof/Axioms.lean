@@ -202,6 +202,7 @@ import Txbypass
 #print axioms Txbypass.Handle.Graph.inRange_succ
 #print axioms Txbypass.Handle.Graph.isPhi_iff
 #print axioms Txbypass.Handle.Graph.live_run
+#print axioms Txbypass.Handle.Graph.load_sound
 #print axioms Txbypass.Handle.Graph.measure_edge
 #print axioms Txbypass.Handle.Graph.measure_push
 #print axioms Txbypass.Handle.Graph.measure_read
@@ -225,6 +226,9 @@ import Txbypass
 #print axioms Txbypass.Handle.keepLeaning_incomplete
 #print axioms Txbypass.Handle.leanDeep_exact
 #print axioms Txbypass.Handle.List.idxOf_cons_ne'
+#print axioms Txbypass.Handle.Load.fixed_iff
+#print axioms Txbypass.Handle.Load.read_back
+#print axioms Txbypass.Handle.Load.read_now
 #print axioms Txbypass.Handle.loopBack_exact
 #print axioms Txbypass.Handle.nested_exact
 #print axioms Txbypass.Handle.noBack_incomplete

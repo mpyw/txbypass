@@ -437,7 +437,7 @@ func StaleInLoop(c *Link, t bool) {
 	defer func() { _ = q }()
 	for t {
 		tx := m.db.Begin()
-		if t {
+		if m == c {
 			q = m
 		}
 		q.db.Create(&User{})
@@ -453,9 +453,9 @@ func StaleInLoopFromVar(c *Link, t bool) {
 	var q *Link
 	defer func() { _ = q }()
 	for t {
-		for t {
+		for i := 0; i < 2; i++ {
 			tx := n.next.db.Begin()
-			if t {
+			if n == c {
 				q = n.next
 			}
 			q.db.Create(&User{})
@@ -482,12 +482,13 @@ func StoreBeforeLoadInLoop(c *Link, t bool) {
 
 // Where the stored value is the same on every pass, an earlier pass's
 // store gives it too, and nil panics.
-func StaleInLoopFixed(c *Link, t bool) {
+func StaleInLoopFixed(open func() *Link, t bool) {
+	c := open()
 	var q *Link
 	defer func() { _ = q }()
 	for t {
 		tx := c.db.Begin()
-		if t {
+		if c != nil {
 			q = c
 		}
 		q.db.Create(&User{}) // want `^q\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
@@ -516,4 +517,66 @@ func VarInLoop(db *gorm.DB, t bool) error {
 		}
 		return w.First(&User{}).Error // want `^w bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
 	})
+}
+
+// The parameter has one value for the whole loop. If saved ever holds
+// a link, each iteration assigns the current link before the load.
+func SavedWithGuard(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			saved = b
+		}
+		if !enabled {
+			continue
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{}) // want `^saved\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}
+
+func SavedWithNilCheck(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			saved = b
+		}
+		if saved == nil {
+			continue
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{}) // want `^saved\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+	}
+}
+
+// The load precedes the store in the very block the parameter guards.
+func SavedBeforeStore(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for _, b := range all {
+		if enabled {
+			tx := b.db.Begin()
+			saved.db.Create(&User{})
+			tx.Commit()
+			saved = b
+		}
+	}
+}
+
+// Some iterations skip the parameter test altogether.
+func SometimesGuarded(all []*Link, enabled bool) {
+	var saved *Link
+	defer func() { _ = saved }()
+	for i, b := range all {
+		if i == 0 && enabled {
+			saved = b
+		}
+		tx := b.db.Begin()
+		saved.db.Create(&User{})
+		tx.Commit()
+	}
 }

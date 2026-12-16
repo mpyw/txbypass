@@ -27,6 +27,8 @@ A transaction is open in two places:
 | A begin, as `tx, err := db.BeginTx(ctx, nil)` | From the begin to its commit or rollback, on every path | `tx` |
 | A callback whose context carries the transaction, as MongoDB's `sess.WithTransaction(ctx, func(sc context.Context) ...)` | The callback's body | The callback's context, `sc` |
 
+A loop that reapplies filters to the outer handle still uses it. For a captured variable assigned at one site, a read before that assignment can see an earlier iteration. Check whether the handle changed in between.
+
 The README lists every library and call txbypass knows.
 
 ## Fixing a report

@@ -582,6 +582,8 @@ return tx.Commit()
 
 A handle is a value and the fields selected from it. Two expressions are the same handle when they hold the same value. The SSA form of the function says so. A copy of the handle is the handle.
 
+A loop can read a captured variable before assigning it on this pass. With one assignment in the source, txbypass follows the earlier pass’s value only if the root of the handle stays fixed between the assignment and the read. A loop that only reapplies filters to the same database still uses that database.
+
 <table>
 <thead>
 <tr><th>Code</th><th>Valid?</th><th>Reason</th></tr>

@@ -254,6 +254,12 @@ controls() {
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
 # is a plausible slip in internal/handle/handle.go. A theorem about the rule
 # is false of a rule with a bug.
+control "a stale load accepts a new definition of its root (#257)" proof/Txbypass/Handle/Load.lean \
+    's/!s\.between\.contains \(\.define v\) && //' \
+    ./proof/verify.sh
+control "settle forgets a load that came back through a loop" proof/Txbypass/Handle/Load.lean \
+    's/then s :: b x else b x/then b x else b x/' \
+    ./proof/verify.sh
 control "a field selection forgets its field" proof/Txbypass/Handle/Rule.lean \
     's/\| \.field x i => \(g\.ofF var f way \(var\.across near\) x\)\.with i/| .field x i => g.ofF var f way (var.across near) x/' \
     ./proof/verify.sh
