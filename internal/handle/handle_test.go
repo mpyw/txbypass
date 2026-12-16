@@ -164,3 +164,26 @@ type libraryTypes struct{}
 func (libraryTypes) Begins(fn *types.Func) bool { return txcall.IsBeginFunc(fn) }
 
 func (libraryTypes) Holds(t types.Type) bool { return txcall.HoldsTx(t) }
+
+// TestFieldPrefixes checks both sides of #267. A private chain grows
+// one slice, and extending a shared prefix cannot change its sibling.
+func TestFieldPrefixes(t *testing.T) {
+	f := types.NewField(token.NoPos, nil, "F", types.Typ[types.Int], false)
+	g := types.NewField(token.NoPos, nil, "G", types.Typ[types.Int], false)
+	var p Path
+	allocs := testing.AllocsPerRun(5, func() {
+		p = Path{}
+		for range 1024 {
+			p = p.with(f)
+		}
+	})
+	if p.Depth() != 1024 || allocs > 32 {
+		t.Errorf("depth %d in %.0f allocations", p.Depth(), allocs)
+	}
+	p.fields = p.fields[:1]
+	left := p.With([]*types.Var{f})
+	right := p.With([]*types.Var{g})
+	if left.Fields()[1] != f || right.Fields()[1] != g {
+		t.Error("extending one path changed another")
+	}
+}

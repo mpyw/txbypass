@@ -129,9 +129,18 @@ func (c *Closer) callEnds(call *ssa.CallCommon, txs []handle.Path) bool {
 	if fn == nil {
 		return false
 	}
-	for i, arg := range call.Args {
-		if c.within(arg, txs) && c.decl.Holds(arg.Type()) && c.paramEnds(fn, i) {
-			return true
+	// declaredEnds already read the exported fact of a function with
+	// no body here. Check the type before walking the argument too.
+	// Walking every receiver of a filter chain reads every prefix (#265).
+	callee := fn
+	if origin := fn.Origin(); origin != nil {
+		callee = origin
+	}
+	if callee.Blocks != nil {
+		for i, arg := range call.Args {
+			if c.decl.Holds(arg.Type()) && c.within(arg, txs) && c.rootEnds(callee, callee.Params[i]) {
+				return true
+			}
 		}
 	}
 	if mc, ok := call.Value.(*ssa.MakeClosure); ok {
@@ -205,21 +214,6 @@ func receiver(call *ssa.CallCommon) (ssa.Value, string, bool) {
 		return call.Args[0], fn.Name(), true
 	}
 	return nil, "", false
-}
-
-// paramEnds reports whether fn ends its parameter i. A function of this
-// package is read, through its generic origin for an instance. One of
-// another package says so in its fact.
-func (c *Closer) paramEnds(fn *ssa.Function, i int) bool {
-	if origin := fn.Origin(); origin != nil {
-		fn = origin
-	}
-	if fn.Blocks != nil {
-		return c.rootEnds(fn, fn.Params[i])
-	}
-	obj, ok := fn.Object().(*types.Func)
-	var f fact.Closes
-	return ok && c.pass.ImportObjectFact(obj, &f) && slices.Contains(f.Params, i)
 }
 
 // rootEnds reports whether fn ends the transaction rooted at root, one of

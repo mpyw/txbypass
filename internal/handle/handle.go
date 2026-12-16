@@ -333,6 +333,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 			p = Path{base: v}
 		}
 		p = ps.settle(v, p, w)
+		// Both caches can give this path to several field selections.
+		// Each must append to its own copy.
+		p.fields = slices.Clip(p.fields)
 		if own, holds := w.leave(v, m); own {
 			w.phis[v] = p
 		} else {
@@ -354,17 +357,17 @@ func (ps *Paths) selected(x ssa.Value, i int, w *walk) Path {
 	return p.with(fieldOf(x.Type(), i))
 }
 
-// with extends p with f. A handle that is not known stays not known.
+// with extends a path as the walk returns. Only cached phi answers
+// are shared inside the walk. Clipping there lets a chain of fields
+// grow one slice instead of copying every prefix (#267).
 func (p Path) with(f *types.Var) Path {
-	return Path{base: p.base, fields: append(slices.Clip(p.fields), f), unknown: p.unknown}
+	return Path{base: p.base, fields: append(p.fields, f), unknown: p.unknown}
 }
 
 // With extends p with fields, as the embedded fields a promoted method
 // passes through.
 func (p Path) With(fields []*types.Var) Path {
-	for _, f := range fields {
-		p = p.with(f)
-	}
+	p.fields = append(slices.Clip(p.fields), fields...)
 	return p
 }
 
@@ -662,7 +665,7 @@ func (p Path) Root() ssa.Value {
 
 // Fields are the fields p selects from its root, in order.
 func (p Path) Fields() []*types.Var {
-	return p.fields
+	return slices.Clip(p.fields)
 }
 
 // Depth is the number of fields p selects from its root.
