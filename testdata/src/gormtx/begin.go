@@ -266,3 +266,45 @@ func FiltersInLoopRegion(db *gorm.DB, fs []Filter) error {
 	q.Find(&[]User{}) // want `^q bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
 	return tx.Commit().Error
 }
+
+// Link is a list whose links each hold a handle.
+type Link struct {
+	next *Link
+	db   *gorm.DB
+}
+
+// A field selected twice from the same phi, in one pass of a loop, is one
+// handle: n does not change between the two reads of n.next. A fix of issue
+// #236 or #237 must keep these three reports.
+func FieldTwiceInLoop(c *Link) {
+	for n := c; n != nil; {
+		tx := n.next.db.Begin()
+		nx := n.next
+		nx.db.Create(&User{}) // want `^nx\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+		n = nx
+	}
+}
+
+// The same with a callback, where the begin reads the field a second time.
+// The callback captures nx, so nx stays a variable that the loop loads.
+func FieldTwiceInLoopCallback(c *Link) {
+	for n := c; n != nil; {
+		nx := n.next
+		_ = n.next.db.Transaction(func(tx *gorm.DB) error {
+			return nx.db.Create(&User{}).Error // want `^nx\.db bypasses the transaction opened with Transaction; use tx instead \[outer-handle\]$`
+		})
+		n = nx
+	}
+}
+
+// The same, with the begin on the read that the loop carries.
+func FieldTwiceInLoopCarried(c *Link) {
+	for n := c; n != nil; {
+		nx := n.next
+		tx := nx.db.Begin()
+		n.next.db.Create(&User{}) // want `^n\.next\.db bypasses the transaction opened with Begin; use tx instead \[outer-handle\]$`
+		tx.Commit()
+		n = nx
+	}
+}
