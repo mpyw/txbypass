@@ -6,19 +6,22 @@
 # A bug in the Lean model, under proof/Txbypass, must build, so that
 # ./proof/verify.sh fails because a theorem is false of it, and not because
 # the file has a syntax error. A bug in the Go code must compile, so that the
-# differential test catches it, and not the compiler. Each control edits a
-# file in place, so run it in a checkout of your own, and keep the tree
-# clean: the file is restored from a backup, not from git.
+# differential test catches it, and not the compiler.
+#
+# A bug in a Go file is never written to the checkout. The edited copy
+# reaches the go command through -overlay, set in GOFLAGS so that the go
+# commands the tests start (go/importer runs go list) see it too. So the
+# controls on Go files run in parallel. A bug in a Lean file is written in
+# place, so it runs alone: the running controls finish first, and later ones
+# wait for it. Run it in a checkout of your own, and keep the tree clean: the
+# file is restored from a backup, not from git.
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-failed=0
-
 # TXBYPASS_CONTROLS_SHARD=k/n runs only the controls whose place in this file
 # is k modulo n, counting from 1, so n runs, one per k, run each control
-# once. Each control edits a file in place, so shards run in parallel only
-# in checkouts of their own, as CI's jobs are. Unset, all run.
+# once. Unset, all run.
 shard=${TXBYPASS_CONTROLS_SHARD:-1/1}
 if ! [[ $shard =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
     echo "TXBYPASS_CONTROLS_SHARD is $shard, not k/n with 1 <= k <= n, such as 2/4" >&2
@@ -28,11 +31,22 @@ shard_k=${BASH_REMATCH[1]} shard_n=${BASH_REMATCH[2]}
 # TXBYPASS_CONTROLS_FILTER is a regular expression on the names of the
 # controls. Only the controls it matches run.
 filter=${TXBYPASS_CONTROLS_FILTER:-}
+# TXBYPASS_CONTROLS_JOBS is how many controls on Go files run at once. The
+# default is the number of CPUs.
+jobs_max=${TXBYPASS_CONTROLS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
+if ! [[ $jobs_max =~ ^[1-9][0-9]*$ ]]; then
+    echo "TXBYPASS_CONTROLS_JOBS is $jobs_max, not a positive number" >&2
+    exit 2
+fi
 place=0 ran=0
 baselined=""
 # The differential tests run the model that proof/ builds.
 export TXBYPASS_LEAN_MODEL=${TXBYPASS_LEAN_MODEL:-$PWD/proof/.lake/build/bin/txbypassmodel}
 rebuild_model() { (cd proof && lake build txbypassmodel >/dev/null 2>&1); }
+
+# Each control writes its outcome to a file named by its place, and the
+# outcomes are printed in the order of this file once all have run.
+work=$(mktemp -d)
 
 # control <name> <file> <perl substitution> <command that must fail>
 #
@@ -47,53 +61,114 @@ control() {
         return
     fi
     ran=$((ran + 1))
-    local name="$1" file="$2" subst="$3"
-    shift 3
-    if [ ! -f "$file" ]; then
-        echo "BROKEN $name: no file $file"
-        failed=1
-        return
+    local out="$work/$place"
+    if [[ $2 != *.go ]]; then
+        wait
     fi
-    # A command that fails on the unmodified tree would catch every bug, so
-    # each distinct command must first pass with none seeded.
+    baseline "$@" >"$out" 2>&1 || return
+    if [[ $2 == *.go ]]; then
+        while [ "$(jobs -rp | wc -l)" -ge "$jobs_max" ]; do
+            sleep 0.2
+        done
+        overlay_control "$@" >"$out" 2>&1 &
+    else
+        in_place_control "$@" >"$out" 2>&1
+    fi
+}
+
+# A command that fails on the unmodified tree would catch every bug, so each
+# distinct command must first pass with none seeded. This runs in the shell
+# of the script, so that it remembers the commands that passed.
+baseline() {
+    local name="$1"
+    shift 3
     if ! grep -qxF -- "$*" <<<"$baselined"; then
         if ! "$@" >/dev/null 2>&1; then
             echo "BROKEN $name: the check fails with no bug seeded"
-            failed=1
-            return
+            return 1
         fi
         baselined+="$*"$'\n'
     fi
-    local backup module
-    backup=$(mktemp)
-    cp "$file" "$backup"
-    module=$(sed -e 's|^proof/||' -e 's|/|.|g' -e 's|\.lean$||' <<<"$file")
-    perl -0pi -e "$subst" "$file"
-    if cmp -s "$file" "$backup"; then
+}
+
+# seed <name> <file> <perl substitution> <copy> writes the file with the bug
+# to copy. It prints why the control proves nothing when the bug does not
+# apply.
+seed() {
+    local name="$1" file="$2" subst="$3" copy="$4"
+    if [ ! -f "$file" ]; then
+        echo "BROKEN $name: no file $file"
+        return 1
+    fi
+    cp "$file" "$copy"
+    perl -0pi -e "$subst" "$copy"
+    if cmp -s "$file" "$copy"; then
         echo "INCONCLUSIVE $name: the bug no longer applies to $file"
-        failed=1
-    elif [[ $file == proof/* ]] && ! (cd proof && lake build "$module" >/dev/null 2>&1); then
-        echo "BROKEN $name: $module doesn't build with the bug, so lake build catches it, not a theorem"
-        failed=1
-    elif [[ $file == *.go ]] && ! go test -tags leanmodel -c -o /dev/null "./$(dirname "$file")" >/dev/null 2>&1; then
+        return 1
+    fi
+}
+
+overlay_control() {
+    local name="$1" file="$2" subst="$3"
+    shift 3
+    local dir copy
+    dir=$(mktemp -d "$work/overlay.XXXXXX")
+    copy="$dir/$(basename "$file")"
+    seed "$name" "$file" "$subst" "$copy" || return
+    printf '{"Replace":{"%s":"%s"}}\n' "$PWD/$file" "$copy" >"$dir/overlay.json"
+    export GOFLAGS="${GOFLAGS:+$GOFLAGS }-overlay=$dir/overlay.json"
+    if ! go test -tags leanmodel -c -o /dev/null "./$(dirname "$file")" >/dev/null 2>&1; then
         echo "BROKEN $name: the code doesn't compile with the bug, so the compiler catches it, not the check"
-        failed=1
     elif "$@" >/dev/null 2>&1; then
         echo "MISSED $name: the check passed with the bug seeded"
-        failed=1
     else
         echo "caught $name"
     fi
-    cp "$backup" "$file"
-    rm -f "$backup"
+}
+
+in_place_control() {
+    local name="$1" file="$2" subst="$3"
+    shift 3
+    local seeded module
+    seeded=$(mktemp "$work/seeded.XXXXXX")
+    seed "$name" "$file" "$subst" "$seeded" || return
+    module=$(sed -e 's|^proof/||' -e 's|/|.|g' -e 's|\.lean$||' <<<"$file")
+    pending_file=$file pending_backup=$(mktemp "$work/backup.XXXXXX")
+    cp "$file" "$pending_backup"
+    cp "$seeded" "$file"
+    if [[ $file == proof/* ]] && ! (cd proof && lake build "$module" >/dev/null 2>&1); then
+        echo "BROKEN $name: $module doesn't build with the bug, so lake build catches it, not a theorem"
+    elif "$@" >/dev/null 2>&1; then
+        echo "MISSED $name: the check passed with the bug seeded"
+    else
+        echo "caught $name"
+    fi
+    restore_pending
     # verify.sh builds txbypassmodel too, so a bug seeded in proof/ stays in
     # the model until it is built again, and a later differential test would
     # run it.
     if [[ $file == proof/* ]] && ! rebuild_model; then
         echo "BROKEN $name: the Lean model doesn't build once $file is restored"
-        failed=1
     fi
 }
+
+# restore_pending puts back the file a control edits in place. The trap runs
+# it when the script stops, so an interrupted run leaves no bug seeded.
+pending_file= pending_backup=
+restore_pending() {
+    if [ -n "$pending_file" ]; then
+        cp "$pending_backup" "$pending_file"
+        pending_file= pending_backup=
+    fi
+}
+cleanup() {
+    restore_pending
+    if [ -n "$work" ] && [ -d "$work" ]; then
+        rm -r -- "$work"
+    fi
+}
+trap cleanup EXIT
+trap 'kill $(jobs -p) 2>/dev/null; wait; cleanup; exit 130' INT TERM
 
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
 # is a plausible slip in internal/handle/handle.go. The proofs hold for any
@@ -247,5 +322,14 @@ control "the port's scan reads on after two edges differ" proof/Txbypass/Handle/
     's/\| none => \(none, r\.2\)/| none => g.walkEdges mv k W v es (g.measure_edge h).2 s r.2/' \
     ./proof/verify.sh
 
+wait
+failed=0
+for ((p = 1; p <= place; p++)); do
+    [ -f "$work/$p" ] || continue
+    cat "$work/$p"
+    if [ ! -s "$work/$p" ] || grep -qv '^caught ' "$work/$p"; then
+        failed=1
+    fi
+done
 echo "ran $ran of $place controls (shard $shard)"
 exit $failed

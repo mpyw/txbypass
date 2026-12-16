@@ -89,8 +89,9 @@ jobs:
         continue-on-error: true
 
   # The proofs, the differential tests that hold the Go code to the Lean
-  # model, and the controls, as parallel jobs. Each control edits a file in
-  # place, so it needs a checkout of its own, which a job is.
+  # model, and the controls, as parallel jobs. A control on a Lean file edits
+  # it in place, so each shard needs a checkout of its own, which a job is.
+  # Within a shard, the controls on Go files run in parallel through -overlay.
   proof:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
