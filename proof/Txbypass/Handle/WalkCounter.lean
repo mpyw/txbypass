@@ -74,4 +74,18 @@ theorem keepLeaning_incomplete :
   rw [h] at this
   exact this
 
+/-- The first edge of 5 caches 3 for 2. On the second edge 4 skips
+that answer while reading 3. The third edge must read 4 afresh (#269). -/
+def cachedBack : Graph := ⟨[.root, .root, .phi [3], .phi [4, 1], .phi [2, 0], .phi [2, 3, 4]]⟩
+
+def cachedBackEntry (mv : Memo) : Option Path :=
+  (cachedBack.walkOf mv (cachedBack.measureOf [] 5 + 1) [] [] 5
+    (Nat.lt_succ_self _) Mem.empty).2.phis.lookup 4
+
+theorem cachedBack_wrong :
+    cachedBack.exact = true ∧ cachedBack.of 4 = ⟨4, []⟩ ∧
+    cachedBackEntry .cachedNoLow = some ⟨0, []⟩ ∧
+    cachedBackEntry .ownOnly = some ⟨4, []⟩ ∧ cachedBackEntry .real = some ⟨4, []⟩ := by
+  decide
+
 end Txbypass.Handle

@@ -349,3 +349,20 @@ func walkLeanJSON(g []walkLeanNode) string {
 	b, _ := json.Marshal(g)
 	return string(b)
 }
+
+// TestCachedBackEdge checks what the walk keeps for 4. The final answer
+// for 5 stays 5 even with the bad entry (#269).
+func TestCachedBackEdge(t *testing.T) {
+	vals := walkLeanBuild(t).walkLeanLay([]walkLeanNode{
+		{kind: "root"}, {kind: "root"},
+		{kind: "phi", edges: []int{3}},
+		{kind: "phi", edges: []int{4, 1}},
+		{kind: "phi", edges: []int{2, 0}},
+		{kind: "phi", edges: []int{2, 3, 4}},
+	})
+	ps := NewPaths("", libraryTypes{})
+	ps.Of(vals[5])
+	if p, ok := ps.walk.phis[vals[4].(*ssa.Phi)]; !ok || p.Root() != vals[4] {
+		t.Error("the third edge must read 4 again and find both roots")
+	}
+}

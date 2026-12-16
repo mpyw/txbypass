@@ -179,6 +179,7 @@ func (s span) note(d, from int) span {
 // what it leans on, and one of them may leave the way while what it leans on
 // stays (issue #241).
 type leaning struct {
+	low   int
 	path  Path
 	way   int
 	holds span
@@ -238,14 +239,14 @@ func (w *walk) leave(v ssa.Value, m mark) (bool, span) {
 }
 
 // leaned is the answer kept for v, while the way is the one it was read on
-// and from is in the span it holds for. It does not lower low: each phi on
-// the way was on it when the answer was read, and its low was lowered then.
-// What reads it holds for that span too.
+// and from is in the span it holds for. Restore the depth it leaned
+// on too, even if the same way has been entered again.
 func (w *walk) leaned(v *ssa.Phi) (Path, bool) {
 	l, ok := w.leans[v]
 	if !ok || l.way != w.id() || !l.holds.has(w.from) {
 		return Path{}, false
 	}
+	w.low = min(w.low, l.low)
 	w.holds = w.holds.and(l.holds)
 	return l.path, true
 }
@@ -319,6 +320,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 		}
 	case *ssa.Phi:
 		if p, ok := w.phis[v]; ok {
+			// The scan can skip this answer as a back edge even
+			// though we did not walk to its root this time (#269).
+			w.meet(p.base)
 			return p
 		}
 		if w.meet(v) {
@@ -336,10 +340,11 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 		// Both caches can give this path to several field selections.
 		// Each must append to its own copy.
 		p.fields = slices.Clip(p.fields)
+		low := w.low
 		if own, holds := w.leave(v, m); own {
 			w.phis[v] = p
 		} else {
-			w.leans[v] = leaning{path: p, way: w.id(), holds: holds}
+			w.leans[v] = leaning{low: low, path: p, way: w.id(), holds: holds}
 		}
 		return p
 	}

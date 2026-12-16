@@ -9,6 +9,8 @@ read no memory: `walk.phis`, `walk.leans` and `walk.low` are in `Walk.lean`.
 Field selection uses immutable lists here. Go grows the slice while
 returning from a chain of selections and clips it at the phi caches
 before another selection can share it (#267).
+A cache hit that returns a value on the way must record the same
+dependency as the direct visit below (#269).
 The walk without them is this rule (`Graph.walk_none`).
 What stays is `walk.on`, the φ-nodes and variables still on the way,
 which is `way` here, innermost first. Its depth in Go is the number of values

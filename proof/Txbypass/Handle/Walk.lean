@@ -60,9 +60,7 @@ def Span.note (s : Span) (d from' : Nat) : Span :=
 
 /-- An answer kept while the way is `way` and `from` is in `holds`:
 `leaning` (`handle.go`). It leans on the value at `depth` of the way, which
-only the wrong ways of `Memo` read: the walk at `main` reuses it only on the
-way it was read on, and does not lower `low`, since each φ-node on the way
-was on it when the answer was read, and its `low` was lowered then. -/
+the walk restores on reuse, even if it has entered the same way again. -/
 structure Leaning where
   path : Path
   way : List Nat
@@ -177,6 +175,8 @@ inductive Memo where
   | depthOnly
   /-- Only own answers, `walk.phis`, are reused. -/
   | ownOnly
+  /-- #269: a cached root on the way does not lower the lowlink. -/
+  | cachedNoLow
   /-- No answer is reused. This walk is the rule: `Graph.walk_none`. -/
   | none
   deriving DecidableEq, Repr
@@ -268,15 +268,16 @@ def Graph.walkOf (g : Graph) (mv : Memo) :
         (r.1, (r.2.leave m.low m.holds (W.length + 1)).1)
     | .phi es =>
       match (if mv = .none then none else m.phis.lookup v) with
-      | some p => (p, m)
+      | some p =>
+        (p, if mv ≠ .cachedNoLow ∧ p.base ∈ W then
+          { m with low := some (lowMin m.low (depth W p.base)) } else m)
       | none =>
         if hv : v ∈ W then (⟨v, []⟩, { m with low := some (lowMin m.low (depth W v)) })
         else
           match (if mv = .ownOnly ∨ mv = .none then none
               else if mv = .anyWay then m.leans.lookup v else m.leaned (mv = .depthOnly) W N v) with
           | some l =>
-            (l.path, if mv = .real then { m with holds := m.holds.and l.holds }
-              else { m with low := some (lowMin m.low l.depth) })
+            (l.path, { m with holds := m.holds.and l.holds, low := some (lowMin m.low l.depth) })
           | none =>
             let r := g.walkEdges mv k (v :: W) (v :: N) v es (by
               have := (g.measure_push hv (g.node_lt (by simp [h])) hk 0).2
