@@ -764,6 +764,21 @@ db.Transaction(func(tx *gorm.DB) error {
 <td>
 
 ```go
+db.Transaction(r, func(ctx context.Context) error {
+	return db.AfterCommit(ctx, func(context.Context) error {
+		return notify(r)
+	})
+})
+```
+
+</td>
+<td>✅</td>
+<td>Laravel Go runs a function given to <code>db.AfterCommit</code> or <code>laravel.Background</code> after the commit, outside the transaction</td>
+</tr>
+<tr>
+<td>
+
+```go
 db.RunInTx(ctx, nil, func(
 	ctx context.Context,
 	tx bun.Tx,

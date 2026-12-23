@@ -454,13 +454,13 @@ The context of a callback that carries a session, as MongoDB's `WithSession` and
 
 A transaction manager that nests, as go-transaction-manager's `Do` and go-rel's `Transaction`, joins the transaction of the context it is given, or opens a savepoint in it. Inside one given another callback's context, that context is not reported.
 
-In callbacks nested in each other, a message names the context of the innermost one whose invoker doesn't nest this way. That context is always right there, and the ones around it may not be, as below.
+In callbacks nested in each other, a message names the context of the innermost one. Its transaction must be opened with the context of the callback around it, and so on up to the callback the message is about. A callback whose transaction is opened with another context, as `db.Connection(ctx, "reporting")`, runs on another connection. Then the message names the context around it.
 
 Laravel Go's `db.Transaction` opens a savepoint when it is given another callback's context. The savepoint holds the connection, so a query with that context fails with `db.ErrSavepointOpen` until the savepoint ends. It is reported there. A savepoint of its `*db.DB`, opened with `Begin`, is not read, as for the other libraries: the outermost transaction may be rolled back while the savepoint is open.
 
 Laravel Go's `db.Outside` gives a context whose queries run outside the transaction, on purpose. Giving it the outer context is no use, and neither is giving it a context made from that one, as `r.Context()` or `context.WithoutCancel(r)`.
 
-Laravel Go's `view.Render` and `laravel.Report` look for the `*web.Request` in the context they are given, and run no query. A view fails on `csrfField` without it. Giving them the outer context is no use.
+Laravel Go's `view.Render` needs the `*web.Request` itself as its context: a view fails on `csrfField` without it. Giving it the outer context is no use.
 
 The outer context is reported where it is used as a context: given to a call, or with a method of `context.Context` called on it. A web framework's context, as gin's `*gin.Context`, has methods and fields of its own, as `c.JSON(...)` and `c.Request`. They run no statement, and the inner context has none of them, so they are not reported. A method of them that gives a context back is a use, as `c.Request.Context()`. Giving the outer context where a plain context does not fit is no use either. That is a parameter, a field, an element, a channel or a variable of a concrete type, as `*gin.Context`. It is also an interface with methods `context.Context` lacks, as fiber v3's `fiber.Ctx`. MongoDB's session ends with `CommitTransaction`, `AbortTransaction` and `EndSession`. They take a context only for its deadline, so giving them the outer context is no use.
 
@@ -530,6 +530,7 @@ Each rule has a boolean flag of its name. Every rule is on by default. The golan
 | A helper that stores the transaction somewhere, and code elsewhere ends it | Only an end the helper writes counts. A use after the helper is reported |
 | A Firestore reference built in the scope, then used to run outside it. `ref := client.Doc(p)` then `ref.Set(ctx, v)` is one | `ref` is a reference, not the client |
 | An invoker or a begin called through a method expression or a function value | The selector names no handle, or there is no selector |
+| Laravel Go's `r.Background(work)` inside the callback | Not reported. The request carries no transaction, so the work starts at once, and a rollback doesn't discard it. Use `laravel.Background(ctx, work)`, which waits for the commit |
 | A connection taken before Laravel Go's callback, as `conn := db.From(r)`, then used inside it | Not reported. `outer-context` follows the context, not a connection made from it |
 | Laravel Go's `conn.Within(ctx)` with the transaction's context, after `tx, err := conn.Begin(...)` | It is reported, though it gives the transaction. Use `tx` |
 | A query with the plain context after Laravel Go's `tx, err := conn.Begin(ctx)`, as `model.Create(ctx, &order)` | Not reported. The begin is opened on `conn`, not on `ctx`. The query joins the transaction only with `tx.Context(ctx)` |

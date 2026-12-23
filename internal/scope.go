@@ -259,26 +259,33 @@ func scopeMeantOutside(info *types.Info, stack []ast.Node) bool {
 	return false
 }
 
-// scopeInnermost is what a use of the outer context, inside a transaction
-// nested in s, should use instead: the context of the innermost callback. A
-// nested transaction that does not nest in txcall's sense refuses the
-// context of the callback around it. It gives nothing for a use in no such
-// callback. stack holds the use's ancestors.
-func (c *checker) scopeInnermost(stack []ast.Node) (string, bool) {
-	for i, n := range slices.Backward(stack) {
-		lit, ok := n.(*ast.FuncLit)
-		if !ok || i == 0 {
+// scopeInnermost is what a use of the outer context, inside transactions
+// nested in s, should use instead: the context of the innermost callback
+// whose transaction was opened with the context of the callback around it,
+// and so on up to s. One opened with another context, as that of another
+// database, is no part of the transaction. A nested transaction may refuse
+// the context of the callback around it. It gives nothing for a use in no
+// such callback. stack holds the use's ancestors.
+func (c *checker) scopeInnermost(s txScope, stack []ast.Node) (string, bool) {
+	info := c.pass.TypesInfo
+	use, found := "", false
+	cur := s.tx
+	for i, n := range stack {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || cur == nil {
 			continue
 		}
-		call, ok := stack[i-1].(*ast.CallExpr)
-		if !ok {
+		o, ok := c.helpers.InvokerOf(call)
+		if !ok || !o.InContext || !slices.Contains(stack[i:], ast.Node(o.Callback)) {
 			continue
 		}
-		if o, ok := c.helpers.InvokerOf(call); ok && o.Callback == lit && o.InContext && !o.Nests {
-			return txScope{tx: o.Tx, unnamed: "the callback's context"}.scopeUse(), true
+		if id, ok := ast.Unparen(o.Outer).(*ast.Ident); !ok || info.Uses[id] != info.Defs[cur] {
+			break
 		}
+		cur, found = o.Tx, true
+		use = txScope{tx: o.Tx, unnamed: s.unnamed}.scopeUse()
 	}
-	return "", false
+	return use, found
 }
 
 // scopeContextArg reports whether giving e to call uses it as a context.
@@ -867,10 +874,8 @@ func (c *checker) walkScope(s txScope, visit, promoted scopeVisit) {
 					scopeLater(later, arg)
 				}
 			}
-			if fn, ok := typeutil.Callee(c.pass.TypesInfo, n).(*types.Func); ok {
-				if i, ok := txcall.LaravelAfterCommit(fn); ok && i < len(n.Args) {
-					scopeLater(later, n.Args[i])
-				}
+			if work, ok := scopeAfterCommit(c.pass.TypesInfo, n); ok {
+				scopeLater(later, work)
 			}
 		case *ast.FuncLit:
 			if hooks[n] {
@@ -933,18 +938,24 @@ func scopeIsLiteral(n ast.Node) bool {
 // an element of one: assigned, appended, as a field of a composite literal,
 // converted to a named function type, or named in a local of the callback
 // that nothing else uses. Such a literal runs once the callback has
-// returned, outside the transaction, on purpose.
+// returned, outside the transaction, on purpose. So does one given to Laravel
+// Go to run after the commit.
 func (c *checker) scopeHooks(root ast.Node) map[*ast.FuncLit]bool {
 	info := c.pass.TypesInfo
 	locals := make(map[types.Object]*ast.FuncLit)
 	uses := make(map[types.Object]int)
 	var assigns []*ast.AssignStmt
+	var given []ast.Expr
 	ast.Inspect(root, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
 			assigns = append(assigns, n)
 			if lit, ok := n.Rhs[0].(*ast.FuncLit); ok && n.Tok == token.DEFINE && len(n.Lhs) == 1 {
 				locals[info.Defs[n.Lhs[0].(*ast.Ident)]] = lit
+			}
+		case *ast.CallExpr:
+			if work, ok := scopeAfterCommit(info, n); ok {
+				given = append(given, work)
 			}
 		case *ast.Ident:
 			uses[info.Uses[n]]++
@@ -961,7 +972,25 @@ func (c *checker) scopeHooks(root ast.Node) map[*ast.FuncLit]bool {
 			c.scopeHookLiterals(assign.Rhs[i], locals, uses, hooks)
 		}
 	}
+	for _, work := range given {
+		c.scopeHookLiterals(work, locals, uses, hooks)
+	}
 	return hooks
+}
+
+// scopeAfterCommit is the function that call gives Laravel Go to run after
+// the commit. The arguments may be one call with several results, which
+// shows none.
+func scopeAfterCommit(info *types.Info, call *ast.CallExpr) (ast.Expr, bool) {
+	fn, ok := typeutil.Callee(info, call).(*types.Func)
+	if !ok {
+		return nil, false
+	}
+	i, ok := txcall.LaravelAfterCommit(fn)
+	if !ok || i >= len(call.Args) {
+		return nil, false
+	}
+	return call.Args[i], true
 }
 
 // scopeHookLiterals adds to hooks the literals that e stores: e itself, the
@@ -1167,7 +1196,7 @@ func (c *checker) reportScopeUse(s txScope, e ast.Expr, stack []ast.Node, outer 
 		if scopeMeantOutside(info, stack) {
 			return
 		}
-		if inner, ok := c.scopeInnermost(stack); ok {
+		if inner, ok := c.scopeInnermost(s, stack); ok {
 			use = inner
 		}
 	}

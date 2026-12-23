@@ -122,6 +122,41 @@ func AfterCommit(r *web.Request) error {
 	})
 }
 
+// Not reported: the same, named first in a local that nothing else uses.
+func AfterCommitNamed(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		send := func(context.Context) error { return save(r) }
+		return db.AfterCommit(ctx, send)
+	})
+}
+
+// A local that the callback also calls runs inside it.
+func AfterCommitCalled(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		send := func(context.Context) error { return save(r) } // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
+		if err := send(ctx); err != nil {
+			return err
+		}
+		return db.AfterCommit(ctx, send)
+	})
+}
+
+// Not reported: the same after a begin.
+func AfterCommitBegin(ctx context.Context, conn *db.DB) error {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	err = db.AfterCommit(tx.Context(ctx), func(ctx context.Context) error {
+		_, err := conn.Exec(ctx, audit)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // A call among the arguments runs where it stands.
 func AfterCommitMade(r *web.Request, make func(ctx context.Context) func(context.Context) error) error {
 	return db.Transaction(r, func(ctx context.Context) error {
@@ -136,12 +171,14 @@ func AfterCommitTuple(r *web.Request, args func() (context.Context, func(context
 	})
 }
 
-// Not reported: these look for the request in their context. A view needs it
-// for csrfField, which fails with the callback's context.
+// Not reported: a view needs the request itself for csrfField, which fails
+// with the callback's context.
 func TakesRequest(r *web.Request) error {
 	return db.Transaction(r, func(ctx context.Context) error {
 		page, err := view.Render(r, "invoice", nil)
-		laravel.Report(r, err)
+		if err != nil {
+			return err
+		}
 		_, err = db.Exec(ctx, audit, page)
 		return err
 	})
@@ -199,6 +236,45 @@ func NestedValueWithAttempts(ctx context.Context) error {
 			return 1, save(outer) // want `^outer bypasses the transaction opened with db\.TransactionValueWithAttempts; use inner instead \[outer-context\]$`
 		})
 		return err
+	})
+}
+
+// A nested transaction on another database is no part of the transaction, so
+// its context is no fix. Neither is the one of a transaction opened outside.
+func NestedElsewhere(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		err := db.Transaction(db.Connection(ctx, "reporting"), func(reporting context.Context) error {
+			return save(r) // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
+		})
+		if err != nil {
+			return err
+		}
+		return db.Transaction(db.Outside(ctx), func(outside context.Context) error {
+			return db.Transaction(outside, func(context.Context) error {
+				return save(r) // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
+			})
+		})
+	})
+}
+
+func NestedThrice(ctx context.Context) error {
+	return db.Transaction(ctx, func(first context.Context) error {
+		return db.Transaction(first, func(second context.Context) error {
+			return db.Transaction((second), func(third context.Context) error {
+				if err := save(first); err != nil { // want `^first bypasses the transaction opened with db\.Transaction; use third instead \[outer-context\]$`
+					return err
+				}
+				return save(ctx) // want `^ctx bypasses the transaction opened with db\.Transaction; use third instead \[outer-context\]$`
+			})
+		})
+	})
+}
+
+func NestedHelper(ctx context.Context) error {
+	return inTx(ctx, func(outer context.Context) error {
+		return inTx(outer, func(inner context.Context) error {
+			return save(ctx) // want `^ctx bypasses the transaction opened with laraveltx\.inTx; use inner instead \[outer-context\]$`
+		})
 	})
 }
 

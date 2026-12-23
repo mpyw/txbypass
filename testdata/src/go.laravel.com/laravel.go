@@ -7,5 +7,3 @@ package laravel
 import "context"
 
 func Background(ctx context.Context, work func(ctx context.Context) error) {}
-
-func Report(ctx context.Context, err error, attrs ...any) {}

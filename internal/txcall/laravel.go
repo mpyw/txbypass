@@ -9,8 +9,9 @@ func LaravelOutside(fn *types.Func) bool {
 }
 
 // LaravelAfterCommit is the index of the argument of fn that Laravel Go runs
-// once the transaction has committed, outside it. A method's receiver is no
-// argument. Outside a transaction, the function runs at once.
+// once the transaction of its context has committed, outside it. A method's
+// receiver is no argument. A context that carries no transaction, as that of
+// a request, starts the function at once, outside the transaction too.
 func LaravelAfterCommit(fn *types.Func) (int, bool) {
 	switch fn.FullName() {
 	case "go.laravel.com/db.AfterCommit", "go.laravel.com.Background":
@@ -22,10 +23,8 @@ func LaravelAfterCommit(fn *types.Func) (int, bool) {
 }
 
 // LaravelTakesRequest reports whether fn is a function of Laravel Go that
-// looks for the *web.Request itself in its context parameter, and runs no
-// query. The callback's context is not the request, so using it there
-// changes what the function does: a view then fails on csrfField.
+// needs the *web.Request itself as its context. The callback's context is not
+// the request, so a view rendered with it fails on csrfField.
 func LaravelTakesRequest(fn *types.Func) bool {
-	name := fn.FullName()
-	return name == "go.laravel.com/view.Render" || name == "go.laravel.com.Report"
+	return fn.FullName() == "go.laravel.com/view.Render"
 }
