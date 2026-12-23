@@ -237,13 +237,23 @@ func scopeFitsContext(t types.Type) bool {
 // are called on says what they end.
 var scopeSessionEnds = map[string]bool{"CommitTransaction": true, "AbortTransaction": true, "EndSession": true}
 
+// scopeOutside reports whether fn is Laravel for Go's db.Outside. The context
+// it gives runs its queries outside the transaction on purpose.
+func scopeOutside(fn *types.Func) bool {
+	return fn.Pkg() != nil && fn.Pkg().Path() == "go.laravel.com/db" && fn.Name() == "Outside"
+}
+
 // scopeContextArg reports whether giving e to call uses it as a context.
 // A parameter of a concrete type, as a helper that takes *gin.Context,
 // takes it as that type: the inner context has none of its methods. The
 // methods of MongoDB's session that end it are given a context only for
-// its deadline.
+// its deadline. Laravel for Go's db.Outside is given one to leave the
+// transaction.
 func scopeContextArg(info *types.Info, call *ast.CallExpr, e ast.Expr) bool {
 	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok && fn.Pkg() != nil && strings.HasPrefix(fn.Pkg().Path(), "go.mongodb.org/mongo-driver") && scopeSessionEnds[fn.Name()] {
+		return false
+	}
+	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok && scopeOutside(fn) {
 		return false
 	}
 	// A conversion has no signature, and gives e as a context. A generic
