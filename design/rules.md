@@ -65,6 +65,8 @@ These carry the transaction in the callback's context. They are read by [`outer-
 | go-rel | `github.com/go-rel/rel` | `Repository` | `Transaction` | Argument 0 | Argument 1 | Parameter 0 |
 | go-transaction-manager | `github.com/avito-tech/go-transaction-manager/trm/v2`, and its `manager` package | `Manager` | `Do` | Argument 0 | Argument 1 | Parameter 0 |
 | go-transaction-manager | The same | `Manager` | `DoWithSettings` | Argument 0 | Argument 2 | Parameter 0 |
+| Laravel Go | `go.laravel.com/db` | None | `Transaction`, `TransactionValue` | Argument 0 | Argument 1 | Parameter 0 |
+| Laravel Go | The same | None | `TransactionWithAttempts`, `TransactionValueWithAttempts` | Argument 0 | Argument 2 | Parameter 0 |
 
 A call is not an invoker for txbypass when:
 
@@ -111,6 +113,7 @@ Only these open a savepoint, or reuse the transaction, when called on one. The o
 | --- | --- |
 | gorm | `Transaction`, `Begin` |
 | pop | `Transaction`, `Rollback`, `NewTransaction`, `NewTransactionContext`, `NewTransactionContextOptions` |
+| Laravel Go | `Begin` |
 | pgx, bun | Every one, by the type of the transaction |
 
 The `Tx` of upper/db on a transaction begins another transaction on the pool. The `TxPipelined` of go-redis queues commands, and a command on the handle runs at once, before the queued ones. A use of the outer transaction in either is reported.
@@ -180,6 +183,7 @@ A begin is a method recognized as an invoker is. It returns the transaction firs
 | go-pg | `github.com/go-pg/pg/v10` | `*baseDB`, embedded in `*DB` | `Begin`, `BeginContext` |
 | pop | `github.com/gobuffalo/pop/v6` | `*Connection` | `NewTransaction`, `NewTransactionContext`, `NewTransactionContextOptions` |
 | Datastore | `cloud.google.com/go/datastore` | `*Client` | `NewTransaction` |
+| Laravel Go | `go.laravel.com/db` | `*DB` | `Begin` |
 | ent | The caller's package | `*Client` | `Tx`, `BeginTx` |
 
 ent generates its client into the caller's package, so its begin is read from the shape of the generated code:
@@ -315,6 +319,7 @@ An instruction is in the region when some path from the function's entry that ta
 | --- | --- |
 | A deferred statement of the function that holds the begin | It runs when the function returns. A deferred statement in a function literal runs when the literal returns, so it is read |
 | A function given to `t.Cleanup`, anywhere in a scope | It runs after the test returns, as a deferred call does. A rollback in it does not end the region, and a use in it is not read. A call among the arguments of `t.Cleanup` or of a deferred call runs where it stands, so it is read. A test helper of the package may use a handle only in a function it gives to `t.Cleanup`, as one that drops a table. It may be a function, a method or a generic function. Giving it the handle is no use either. A defer in the helper runs when it returns, inside the transaction, so it is a use |
+| A function given to Laravel Go's `db.AfterCommit`, `laravel.Background`, or `Background` of a `*web.Request`, anywhere in a scope | It runs once the outermost transaction has committed, or in a goroutine outside it. The transaction's context fails there, so a use of the outer one in it is not read. The other arguments, and a call that makes the function, are |
 | Code after a branch that may end the transaction | Not every path leaves it open |
 
 The check sees the error set on the true edge of `err != nil`, and on the false edge of `err == nil`. A begin with no error result, as gorm's `Begin`, reports failure in the transaction's `Error` field, so `tx.Error` is its error. That is the field of the begin's value only: `tx.Create(u).Error` is another statement's error. Here `err` is the begin's own error value. A later `err` that another call assigned is another value.
@@ -449,6 +454,14 @@ The context of a callback that carries a session, as MongoDB's `WithSession` and
 
 A transaction manager that nests, as go-transaction-manager's `Do` and go-rel's `Transaction`, joins the transaction of the context it is given, or opens a savepoint in it. Inside one given another callback's context, that context is not reported.
 
+In callbacks nested in each other, a message names the context of the innermost one. Its transaction must be opened with the context of the callback around it, and so on up to the callback the message is about. A callback whose transaction is opened with another context, as `db.Connection(ctx, "reporting")`, runs on another connection. Then the message names the context around it.
+
+Laravel Go's `db.Transaction` opens a savepoint when it is given another callback's context. The savepoint holds the connection, so a query with that context fails with `db.ErrSavepointOpen` until the savepoint ends. It is reported there. A savepoint of its `*db.DB`, opened with `Begin`, is not read, as for the other libraries: the outermost transaction may be rolled back while the savepoint is open.
+
+Laravel Go's `db.Outside` gives a context whose queries run outside the transaction, on purpose. Giving it the outer context is no use, and neither is giving it a context made from that one, as `r.Context()` or `context.WithoutCancel(r)`.
+
+Laravel Go's `view.Render` needs the `*web.Request` itself as its context: a view fails on `csrfField` without it. Giving it the outer context is no use.
+
 The outer context is reported where it is used as a context: given to a call, or with a method of `context.Context` called on it. A web framework's context, as gin's `*gin.Context`, has methods and fields of its own, as `c.JSON(...)` and `c.Request`. They run no statement, and the inner context has none of them, so they are not reported. A method of them that gives a context back is a use, as `c.Request.Context()`. Giving the outer context where a plain context does not fit is no use either. That is a parameter, a field, an element, a channel or a variable of a concrete type, as `*gin.Context`. It is also an interface with methods `context.Context` lacks, as fiber v3's `fiber.Ctx`. MongoDB's session ends with `CommitTransaction`, `AbortTransaction` and `EndSession`. They take a context only for its deadline, so giving them the outer context is no use.
 
 ## Messages
@@ -517,6 +530,10 @@ Each rule has a boolean flag of its name. Every rule is on by default. The golan
 | A helper that stores the transaction somewhere, and code elsewhere ends it | Only an end the helper writes counts. A use after the helper is reported |
 | A Firestore reference built in the scope, then used to run outside it. `ref := client.Doc(p)` then `ref.Set(ctx, v)` is one | `ref` is a reference, not the client |
 | An invoker or a begin called through a method expression or a function value | The selector names no handle, or there is no selector |
+| Laravel Go's `r.Background(work)` inside the callback | Not reported. The request carries no transaction, so the work starts at once, and a rollback doesn't discard it. Use `laravel.Background(ctx, work)`, which waits for the commit |
+| A connection taken before Laravel Go's callback, as `conn := db.From(r)`, then used inside it | Not reported. `outer-context` follows the context, not a connection made from it |
+| Laravel Go's `conn.Within(ctx)` with the transaction's context, after `tx, err := conn.Begin(...)` | It is reported, though it gives the transaction. Use `tx` |
+| A query with the plain context after Laravel Go's `tx, err := conn.Begin(ctx)`, as `model.Create(ctx, &order)` | Not reported. The begin is opened on `conn`, not on `ctx`. The query joins the transaction only with `tx.Context(ctx)` |
 | sqlboiler's global executor, Spanner's `NewReadWriteStmtBasedTransaction`, MongoDB's `StartTransaction` | They open no scope this analysis reads |
 | xorm's `session.Begin()` ... `session.Commit()` | The session is the transaction, and its begin returns only an error. No value marks where the transaction is, so no region is read. Use `engine.Transaction(...)` for a scope this analysis reads |
 | A method of a wrapper that embeds the handle, after a begin promoted from it. `db.MustExec(...)` after `db.Begin()` on a `*sqlx.DB` is one | The begin is opened on the embedded `db.DB`, and `db` is a struct that embeds it. Use sqlx's `Beginx` |

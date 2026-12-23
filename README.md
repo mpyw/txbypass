@@ -247,6 +247,7 @@ An invoker opens a transaction and invokes a callback inside it. A begin returns
 | [MongoDB](https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo) v1 | [`Session.WithTransaction`](https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo#Session.WithTransaction), [`WithSession`](https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo#WithSession), [`Client.UseSession`](https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo#Client.UseSession), [`Client.UseSessionWithOptions`](https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo#Client.UseSessionWithOptions), read by `outer-context` |  |
 | [go-rel](https://pkg.go.dev/github.com/go-rel/rel) | [`Repository.Transaction`](https://pkg.go.dev/github.com/go-rel/rel#Repository.Transaction), read by `outer-context` |  |
 | [go-transaction-manager](https://pkg.go.dev/github.com/avito-tech/go-transaction-manager/trm/v2) v2 | [`trm.Manager.Do`](https://pkg.go.dev/github.com/avito-tech/go-transaction-manager/trm/v2#Manager.Do), [`trm.Manager.DoWithSettings`](https://pkg.go.dev/github.com/avito-tech/go-transaction-manager/trm/v2#Manager.DoWithSettings), [`manager.Manager.Do`](https://pkg.go.dev/github.com/avito-tech/go-transaction-manager/trm/v2/manager#Manager.Do), [`manager.Manager.DoWithSettings`](https://pkg.go.dev/github.com/avito-tech/go-transaction-manager/trm/v2/manager#Manager.DoWithSettings), read by `outer-context` |  |
+| [Laravel Go](https://pkg.go.dev/go.laravel.com/db) | [`db.Transaction`](https://pkg.go.dev/go.laravel.com/db#Transaction), [`db.TransactionValue`](https://pkg.go.dev/go.laravel.com/db#TransactionValue), [`db.TransactionWithAttempts`](https://pkg.go.dev/go.laravel.com/db#TransactionWithAttempts), [`db.TransactionValueWithAttempts`](https://pkg.go.dev/go.laravel.com/db#TransactionValueWithAttempts), read by `outer-context` | [`DB.Begin`](https://pkg.go.dev/go.laravel.com/db#DB.Begin) |
 
 Query builders that take the handle as an argument, such as [jet](https://github.com/go-jet/jet) and [squirrel](https://github.com/Masterminds/squirrel), need nothing of their own. Passing the outer handle to them is a use. [sqlc](https://sqlc.dev) is covered through [`WithTx`](#sqlcs-withtx).
 
@@ -763,6 +764,21 @@ db.Transaction(func(tx *gorm.DB) error {
 <td>
 
 ```go
+db.Transaction(r, func(ctx context.Context) error {
+	return db.AfterCommit(ctx, func(context.Context) error {
+		return notify(r)
+	})
+})
+```
+
+</td>
+<td>✅</td>
+<td>Laravel Go runs a function given to <code>db.AfterCommit</code> or <code>laravel.Background</code> after the commit, outside the transaction</td>
+</tr>
+<tr>
+<td>
+
+```go
 db.RunInTx(ctx, nil, func(
 	ctx context.Context,
 	tx bun.Tx,
@@ -1224,6 +1240,34 @@ repo.Transaction(ctx, func(txCtx context.Context) error {
 </td>
 <td>✅</td>
 <td>The repository is not the handle here. The context decides the transaction</td>
+</tr>
+<tr>
+<td>
+
+```go
+db.Transaction(r, func(ctx context.Context) error {
+	return model.Create(db.Outside(ctx), &attempt)
+})
+```
+
+</td>
+<td>✅</td>
+<td>Laravel Go's <code>db.Outside</code> says that the query runs outside the transaction on purpose. <code>db.Outside(r)</code> does too</td>
+</tr>
+<tr>
+<td>
+
+```go
+db.Transaction(r, func(outer context.Context) error {
+	return db.Transaction(outer, func(ctx context.Context) error {
+		return model.Create(outer, &order)
+	})
+})
+```
+
+</td>
+<td>❌</td>
+<td>In Laravel Go, a nested transaction holds the connection until it ends. The query fails with <code>db.ErrSavepointOpen</code></td>
 </tr>
 </tbody>
 </table>

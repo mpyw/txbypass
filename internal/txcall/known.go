@@ -135,6 +135,14 @@ var knownInvokers = []known{
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2", recv: "Manager", name: "DoWithSettings", outer: 0, callback: 2, tx: 0, inContext: true, nests: true},
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2/manager", recv: "Manager", name: "Do", outer: 0, callback: 1, tx: 0, inContext: true, nests: true},
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2/manager", recv: "Manager", name: "DoWithSettings", outer: 0, callback: 2, tx: 0, inContext: true, nests: true},
+	// Laravel Go v0.5: Transaction(ctx, fn), TransactionValue(ctx, fn), and both with a
+	// number of attempts before fn. One given the context of another's callback opens a
+	// savepoint, but a query with that context then fails with ErrSavepointOpen instead of
+	// running inside it. So they don't nest.
+	{pkg: "go.laravel.com/db", name: "Transaction", outer: 0, callback: 1, tx: 0, inContext: true},
+	{pkg: "go.laravel.com/db", name: "TransactionValue", outer: 0, callback: 1, tx: 0, inContext: true},
+	{pkg: "go.laravel.com/db", name: "TransactionWithAttempts", outer: 0, callback: 2, tx: 0, inContext: true},
+	{pkg: "go.laravel.com/db", name: "TransactionValueWithAttempts", outer: 0, callback: 2, tx: 0, inContext: true},
 }
 
 // knownBegins lists every begin. Each is a method that returns the
@@ -183,6 +191,9 @@ var knownBegins = []known{
 	{pkg: "github.com/gobuffalo/pop/v6", recv: "Connection", name: "NewTransactionContextOptions", nests: true},
 	// Cloud Datastore
 	{pkg: "cloud.google.com/go/datastore", recv: "Client", name: "NewTransaction"},
+	// Laravel Go: func (d *DB) Begin(ctx) (*DB, error). On a transaction, it opens a
+	// savepoint, and the outermost transaction can be rolled back while that is open.
+	{pkg: "go.laravel.com/db", recv: "DB", name: "Begin", nests: true},
 }
 
 // lookupKnown finds the entry of table that call is a call of.

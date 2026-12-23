@@ -35,6 +35,7 @@ func TestAnalyzer(t *testing.T) {
 		"mongotx",
 		"reltx",
 		"trmtx",
+		"laraveltx",
 		"helpertx",
 		"declaredlib",
 		"declaredtx",
