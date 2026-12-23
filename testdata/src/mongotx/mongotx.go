@@ -133,7 +133,7 @@ func TransactionInSessionV1(ctx context.Context, session mongo1.Session, coll *m
 func TransactionInSessionOuter(ctx context.Context, sess *mongo.Session, coll *mongo.Collection) error {
 	return mongo.WithSession(ctx, sess, func(sc context.Context) error {
 		_, err := sess.WithTransaction(sc, func(txc context.Context) (any, error) {
-			return coll.InsertOne(ctx, "doc") // want `^ctx bypasses the transaction opened with mongo\.WithSession; use sc instead \[outer-context\]$`
+			return coll.InsertOne(ctx, "doc") // want `^ctx bypasses the transaction opened with mongo\.WithSession; use txc instead \[outer-context\]$`
 		})
 		return err
 	})

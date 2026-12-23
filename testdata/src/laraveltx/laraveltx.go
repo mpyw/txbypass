@@ -4,13 +4,18 @@ package laraveltx
 import (
 	"context"
 
+	"go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/view"
 	"go.laravel.com/web"
 )
 
 const audit = "insert into audits (note) values ('paid')"
 
 func save(ctx context.Context) error { return nil }
+
+// address takes the request as itself.
+func address(r *web.Request) string { return r.IP() }
 
 func Transaction(ctx context.Context) error {
 	return db.Transaction(ctx, func(tx context.Context) error {
@@ -61,11 +66,10 @@ func ValueWithAttempts(ctx context.Context) (int, error) {
 // run no statement.
 func Handler(r *web.Request) error {
 	return db.Transaction(r, func(ctx context.Context) error {
-		_, err := db.Exec(ctx, audit, r.Input("note"), r.PathValue("id"), r.URL.Path)
+		_, err := db.Exec(ctx, audit, r.IP(), r.PathValue("id"), r.URL.Path, address(r))
 		if err != nil {
 			return err
 		}
-		_ = web.Capture(r, ctx)
 		if err := save(r.Context()); err != nil { // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
 			return err
 		}
@@ -84,6 +88,62 @@ func Outside(ctx context.Context) error {
 			return err
 		}
 		return save(db.Outside(tx))
+	})
+}
+
+// Not reported: a context made from the outer one, given to db.Outside.
+func OutsideMade(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		if err := save(db.Outside(r.Context())); err != nil {
+			return err
+		}
+		if err := save(db.Outside((context.WithoutCancel(r)))); err != nil {
+			return err
+		}
+		return save(context.WithoutCancel(r)) // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
+	})
+}
+
+// A call whose result is no context runs with the outer one, whatever becomes
+// of the result.
+func OutsideArgument(ctx context.Context, pick func(error) context.Context) error {
+	return db.Transaction(ctx, func(tx context.Context) error {
+		return save(db.Outside(pick(save(ctx)))) // want `^ctx bypasses the transaction opened with db\.Transaction; use tx instead \[outer-context\]$`
+	})
+}
+
+// Not reported: work that runs once the transaction has committed. The
+// callback's context belongs to the transaction, which has ended then.
+func AfterCommit(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		laravel.Background(ctx, func(context.Context) error { return save(r) })
+		r.Background(func(context.Context) error { return save(r) })
+		return db.AfterCommit(ctx, func(context.Context) error { return save(r) })
+	})
+}
+
+// A call among the arguments runs where it stands.
+func AfterCommitMade(r *web.Request, make func(ctx context.Context) func(context.Context) error) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		return db.AfterCommit(ctx, make(r)) // want `^r bypasses the transaction opened with db\.Transaction; use ctx instead \[outer-context\]$`
+	})
+}
+
+// The arguments may be one call with several results.
+func AfterCommitTuple(r *web.Request, args func() (context.Context, func(context.Context) error)) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		return db.AfterCommit(args())
+	})
+}
+
+// Not reported: these look for the request in their context. A view needs it
+// for csrfField, which fails with the callback's context.
+func TakesRequest(r *web.Request) error {
+	return db.Transaction(r, func(ctx context.Context) error {
+		page, err := view.Render(r, "invoice", nil)
+		laravel.Report(r, err)
+		_, err = db.Exec(ctx, audit, page)
+		return err
 	})
 }
 
@@ -108,8 +168,48 @@ func Nested(ctx context.Context) error {
 			if err := save(outer); err != nil { // want `^outer bypasses the transaction opened with db\.Transaction; use inner instead \[outer-context\]$`
 				return err
 			}
-			return save(ctx) // want `^ctx bypasses the transaction opened with db\.Transaction; use outer instead \[outer-context\]$`
+			return save(ctx) // want `^ctx bypasses the transaction opened with db\.Transaction; use inner instead \[outer-context\]$`
 		})
+	})
+}
+
+func NestedValue(ctx context.Context) error {
+	return db.Transaction(ctx, func(outer context.Context) error {
+		_, err := db.TransactionValue(outer, func(inner context.Context) (int, error) {
+			return 1, save(outer) // want `^outer bypasses the transaction opened with db\.TransactionValue; use inner instead \[outer-context\]$`
+		})
+		return err
+	})
+}
+
+func NestedWithAttempts(ctx context.Context) error {
+	return db.Transaction(ctx, func(outer context.Context) error {
+		return db.TransactionWithAttempts(outer, 3, func(context.Context) error {
+			if err := save(ctx); err != nil { // want `^ctx bypasses the transaction opened with db\.Transaction; use the callback's context instead \[outer-context\]$`
+				return err
+			}
+			return save(outer) // want `^outer bypasses the transaction opened with db\.TransactionWithAttempts; use the callback's context instead \[outer-context\]$`
+		})
+	})
+}
+
+func NestedValueWithAttempts(ctx context.Context) error {
+	return db.Transaction(ctx, func(outer context.Context) error {
+		_, err := db.TransactionValueWithAttempts(outer, 3, func(inner context.Context) (int, error) {
+			return 1, save(outer) // want `^outer bypasses the transaction opened with db\.TransactionValueWithAttempts; use inner instead \[outer-context\]$`
+		})
+		return err
+	})
+}
+
+// A literal that no transaction runs is read as part of the callback around it.
+func NestedLiteral(ctx context.Context, each func(func() error) error) error {
+	return db.Transaction(ctx, func(tx context.Context) error {
+		run := func() error { return save(ctx) } // want `^ctx bypasses the transaction opened with db\.Transaction; use tx instead \[outer-context\]$`
+		if err := run(); err != nil {
+			return err
+		}
+		return each(func() error { return save(ctx) }) // want `^ctx bypasses the transaction opened with db\.Transaction; use tx instead \[outer-context\]$`
 	})
 }
 
@@ -170,7 +270,7 @@ func From(ctx context.Context) error {
 }
 
 // Not reported: a savepoint runs on the transaction's connection, and the
-// transaction may be rolled back while one is open.
+// outermost transaction may be rolled back while one is open.
 func Savepoint(ctx context.Context, conn *db.DB) error {
 	tx, err := conn.Begin(ctx)
 	if err != nil {

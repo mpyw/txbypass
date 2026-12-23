@@ -20,7 +20,6 @@ func (r *Request) Done() <-chan struct{}                   { return nil }
 func (r *Request) Err() error                              { return nil }
 func (r *Request) Value(key any) any                       { return nil }
 
-func (r *Request) Input(name string) string { return "" }
+func (r *Request) IP() string { return "" }
 
-// Capture runs fn with a copy of the request.
-func Capture(r *Request, ctx context.Context) *Request { return r }
+func (r *Request) Background(work func(ctx context.Context) error) {}

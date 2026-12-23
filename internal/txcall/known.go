@@ -192,7 +192,7 @@ var knownBegins = []known{
 	// Cloud Datastore
 	{pkg: "cloud.google.com/go/datastore", recv: "Client", name: "NewTransaction"},
 	// Laravel Go: func (d *DB) Begin(ctx) (*DB, error). On a transaction, it opens a
-	// savepoint, and the transaction can still be rolled back while that is open.
+	// savepoint, and the outermost transaction can be rolled back while that is open.
 	{pkg: "go.laravel.com/db", recv: "DB", name: "Begin", nests: true},
 }
 
