@@ -41,8 +41,8 @@ The README lists every library and call txbypass knows.
 | A goroutine inside the transaction | Use the transaction, and make sure the goroutine ends before the commit. One that outlives it uses a closed transaction |
 | A nested transaction opened on the outer handle | Open it on the transaction, as `tx.Transaction(...)` or `tx.Begin(ctx)`. That is a savepoint |
 | A Firestore `client.Doc(p).Set(ctx, v)` inside `RunTransaction` | Write through the transaction: `tx.Set(client.Doc(p), v)`. Building the reference with the client is fine |
-| The outer `ctx`, inside MongoDB's, go-rel's, go-transaction-manager's or Laravel for Go's callback | Use the callback's context. Name it `ctx`, so the outer one cannot be reached |
-| A Laravel for Go query that must survive a rollback | Say so with `db.Outside(ctx)`, which is not reported. No ignore is needed |
+| The outer `ctx`, inside MongoDB's, go-rel's, go-transaction-manager's or Laravel Go's callback | Use the callback's context. Name it `ctx`, so the outer one cannot be reached |
+| A Laravel Go query that must survive a rollback | Say so with `db.Outside(ctx)`, which is not reported. No ignore is needed |
 
 A helper parameter that takes either the handle or the transaction:
 

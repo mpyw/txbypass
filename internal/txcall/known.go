@@ -135,7 +135,7 @@ var knownInvokers = []known{
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2", recv: "Manager", name: "DoWithSettings", outer: 0, callback: 2, tx: 0, inContext: true, nests: true},
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2/manager", recv: "Manager", name: "Do", outer: 0, callback: 1, tx: 0, inContext: true, nests: true},
 	{pkg: "github.com/avito-tech/go-transaction-manager/trm/v2/manager", recv: "Manager", name: "DoWithSettings", outer: 0, callback: 2, tx: 0, inContext: true, nests: true},
-	// Laravel for Go v0.5: Transaction(ctx, fn), TransactionValue(ctx, fn), and both with a
+	// Laravel Go v0.5: Transaction(ctx, fn), TransactionValue(ctx, fn), and both with a
 	// number of attempts before fn. One given the context of another's callback opens a
 	// savepoint, but a query with that context then fails with ErrSavepointOpen instead of
 	// running inside it. So they don't nest.
@@ -191,7 +191,7 @@ var knownBegins = []known{
 	{pkg: "github.com/gobuffalo/pop/v6", recv: "Connection", name: "NewTransactionContextOptions", nests: true},
 	// Cloud Datastore
 	{pkg: "cloud.google.com/go/datastore", recv: "Client", name: "NewTransaction"},
-	// Laravel for Go: func (d *DB) Begin(ctx) (*DB, error). On a transaction, it opens a
+	// Laravel Go: func (d *DB) Begin(ctx) (*DB, error). On a transaction, it opens a
 	// savepoint, and the transaction can still be rolled back while that is open.
 	{pkg: "go.laravel.com/db", recv: "DB", name: "Begin", nests: true},
 }

@@ -1,4 +1,4 @@
-// Package laraveltx covers outer-context and outer-handle with Laravel for Go.
+// Package laraveltx covers outer-context and outer-handle with Laravel Go.
 package laraveltx
 
 import (
