@@ -155,9 +155,9 @@ func scopeIsContext(t types.Type) bool {
 }
 
 // scopeContextUse reports whether e, which holds the outer context, uses it
-// as a context. A field of it, as c.Request, which field reports, or a
-// method that the selector above e selects and context.Context lacks, as
-// c.JSON, is no such use.
+// as a context. A field of it that is another context, as c.Parent of a
+// child that embeds its own, which field reports, or a method that the selector
+// above e selects and context.Context lacks, as c.JSON, is no such use.
 func scopeContextUse(info *types.Info, e ast.Expr, stack []ast.Node, field bool) bool {
 	if field {
 		return false

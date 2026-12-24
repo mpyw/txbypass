@@ -737,6 +737,9 @@ control "Go: every interface can stand for a context" internal/scope.go \
 control "Go: what is no context hides the context it is made with" internal/scope.go \
     's/return !ok \|\| !scopeIsContext\(info\.TypeOf\(sel\.X\)\)/return !ok \&\& sel == nil/' \
     "${fixtures[@]}"
+control "Go: another context kept in a field of the outer one is the outer one" internal/scope.go \
+    's/if field \{/if field \&\& false {/' \
+    "${fixtures[@]}"
 control "Go: a call of a context reads its parameter -1" internal/scope.go \
     's/if i < 0 \{/if i < -1 {/' \
     "${fixtures[@]}"

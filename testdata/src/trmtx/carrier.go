@@ -114,3 +114,19 @@ func MethodValue(ctx context.Context, m *manager.Manager, run func(func() error)
 		return run(ctx.Err)
 	})
 }
+
+// child is a context that keeps another one in a field.
+type child struct {
+	context.Context
+	Parent context.Context
+}
+
+// Not reported: save(c.Parent). It is another context, not c.
+func FieldContext(c *child, m *manager.Manager) error {
+	return m.Do(c, func(tx context.Context) error {
+		if err := save(c); err != nil { // want `^c bypasses the transaction opened with Do; use tx instead \[outer-context\]$`
+			return err
+		}
+		return save(c.Parent)
+	})
+}
