@@ -477,7 +477,7 @@ These run the function they are given outside the transaction around the call. A
 | Function | Runs what it is given |
 | --- | --- |
 | `db.AfterCommit`, `laravel.Background` | Once the outermost transaction has committed |
-| `Background` of a `*web.Request` | In a goroutine, at once |
+| `Background` of a `*web.Request` | In a goroutine. It starts at once when the request carries no transaction, as the `r` that opened it. With one that carries it, as `r.WithContext(ctx)`, it starts once the outermost transaction has committed |
 | `laravel.OnFinish`, `laravel.OnFinishFor` | When the request, command or job finishes. The function is given a context without the transaction |
 | `AfterResponse` of a `*web.Request` | After the response is sent, or at once when it was sent before the call. The request is canceled by then, so a query with it fails too, and `context.WithoutCancel(r)` works |
 | `web.Stream`, `web.StreamDownload`, `web.StreamEvents`, `web.StreamJSON`, `web.Events` | While the response is sent, after the handler has returned |
@@ -504,8 +504,10 @@ When the callback's parameter is unnamed or `_`:
 
 | Rule | `<fix>` |
 | --- | --- |
-| `outer-handle` | `use the callback's transaction instead` |
-| `outer-context` | `name the callback's context parameter and use it instead`. It suggests no name, since `ctx` is often taken there |
+| `outer-handle` | `name the callback's transaction parameter and use it instead` |
+| `outer-context` | `name the callback's context parameter and use it instead` |
+
+They suggest no name, since `tx` or `ctx` may be taken there.
 
 ## Positions
 

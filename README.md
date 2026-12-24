@@ -607,6 +607,19 @@ db.Transaction(func(tx *gorm.DB) error {
 <td>
 
 ```go
+db.Transaction(func(*gorm.DB) error {
+	return db.Create(u).Error
+})
+```
+
+</td>
+<td>❌</td>
+<td>The callback's transaction has no name. The report says to give it one: <code>name the callback's transaction parameter and use it instead</code></td>
+</tr>
+<tr>
+<td>
+
+```go
 db.Transaction(func(tx *gorm.DB) error {
 	return db.WithContext(ctx).Create(u).Error
 })

@@ -35,7 +35,7 @@ The README lists every library and call txbypass knows.
 
 | The report is on | Fix |
 | --- | --- |
-| A statement, as `db.Create(x)` | Run it on the transaction: `tx.Create(x)` |
+| A statement, as `db.Create(x)` | Run it on the transaction: `tx.Create(x)`. When the callback's parameter has no name, or is `_`, name it first |
 | A helper call that takes the handle, as `audit(db)` or jet's `stmt.Query(db, &dest)` | Pass the transaction. Widen the helper's parameter when the types differ |
 | sqlc's `q`, in code that calls `q.WithTx(tx)` | Use the rebound queries, `qtx` |
 | A goroutine inside the transaction | Use the transaction, and make sure the goroutine ends before the commit. One that outlives it uses a closed transaction |
