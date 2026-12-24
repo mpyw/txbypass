@@ -101,7 +101,7 @@ func Savepoint(db *gorm.DB, u *User) error {
 // A blank parameter leaves the transaction unnamed.
 func Blank(db *gorm.DB, u *User) error {
 	return db.Transaction(func(_ *gorm.DB) error {
-		db.Create(u) // want `^db bypasses the transaction opened with Transaction; use the callback's transaction instead \[outer-handle\]$`
+		db.Create(u) // want `^db bypasses the transaction opened with Transaction; name the callback's transaction parameter and use it instead \[outer-handle\]$`
 		return nil
 	})
 }
@@ -109,7 +109,7 @@ func Blank(db *gorm.DB, u *User) error {
 // So does a parameter with no name.
 func Unnamed(db *gorm.DB, u *User) error {
 	return db.Transaction(func(*gorm.DB) error {
-		db.Create(u) // want `^db bypasses the transaction opened with Transaction; use the callback's transaction instead \[outer-handle\]$`
+		db.Create(u) // want `^db bypasses the transaction opened with Transaction; name the callback's transaction parameter and use it instead \[outer-handle\]$`
 		return nil
 	})
 }

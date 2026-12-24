@@ -757,6 +757,9 @@ control "Go: a method expression gives its function in the receiver's place" int
 control "Go: a context with no name is told to be used, not named" internal/outer_context.go \
     's/name the callback.s context parameter and use it instead/use the callback\x27s context instead/' \
     "${fixtures[@]}"
+control "Go: a transaction with no name is told to be used, not named" internal/outer_handle.go \
+    's/name the callback.s transaction parameter and use it instead/use the callback\x27s transaction instead/' \
+    "${fixtures[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.

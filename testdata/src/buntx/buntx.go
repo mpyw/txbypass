@@ -42,7 +42,7 @@ func OnTx(ctx context.Context, tx bun.Tx, u *User) error {
 // The interface that DB, Conn and Tx share.
 func OnIDB(ctx context.Context, idb bun.IDB, u *User) error {
 	return idb.RunInTx(ctx, nil, func(ctx context.Context, _ bun.Tx) error {
-		_, err := idb.NewInsert().Model(u).Exec(ctx) // want `^idb bypasses the transaction opened with RunInTx; use the callback's transaction instead \[outer-handle\]$`
+		_, err := idb.NewInsert().Model(u).Exec(ctx) // want `^idb bypasses the transaction opened with RunInTx; name the callback's transaction parameter and use it instead \[outer-handle\]$`
 		return err
 	})
 }

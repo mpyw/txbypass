@@ -25,7 +25,7 @@ func (c *checker) checkOuterHandle(o txcall.Invoker, fn *ssa.Function) {
 		return
 	}
 	lit := c.prog.Func(o.Callback)
-	s := txScope{root: o.Callback.Body, fn: lit, paths: c.paths, openedWith: o.Name, tx: o.Tx, unnamed: "use the callback's transaction instead", builds: o.Builds}
+	s := txScope{root: o.Callback.Body, fn: lit, paths: c.paths, openedWith: o.Name, tx: o.Tx, unnamed: "name the callback's transaction parameter and use it instead", builds: o.Builds}
 	if o.Tx != nil {
 		tx, ok := program.Param(lit, c.pass.TypesInfo.Defs[o.Tx])
 		if !ok {
