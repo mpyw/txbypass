@@ -24,6 +24,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 
 	"github.com/mpyw/txbypass/internal/program"
+	"github.com/mpyw/txbypass/internal/txcall"
 )
 
 // Path is a handle: a root value, and the fields selected from it.
@@ -56,6 +57,9 @@ type Paths struct {
 	// types tells the begins, and the types of transactions, each by a
 	// declaration too.
 	types Types
+	// contexts reports that a value is read for the context it carries: see
+	// NewContexts.
+	contexts bool
 	// walk is the walk of the last Of, kept for the next so that its maps
 	// keep the room they grew to.
 	walk *walk
@@ -66,6 +70,16 @@ type Paths struct {
 // of transactions.
 func NewPaths(module string, kinds Types) *Paths {
 	return &Paths{known: make(map[ssa.Value]Path), stores: make(map[*ssa.Alloc]allocStoreSet), stales: make(map[*ssa.UnOp]*stale), module: module, types: kinds}
+}
+
+// NewContexts is NewPaths for the question which context a value carries, not
+// which handle it is. They differ at a method that puts another context in
+// place of its receiver's: r.WithContext(ctx) is r as a handle, and ctx as a
+// context (issue #278).
+func NewContexts(module string, kinds Types) *Paths {
+	ps := NewPaths(module, kinds)
+	ps.contexts = true
+	return ps
 }
 
 // Types tells the functions that begin a transaction, and the types whose
@@ -315,6 +329,9 @@ func (ps *Paths) of(v ssa.Value, w *walk) Path {
 			return p
 		}
 	case *ssa.Call:
+		if ctx, ok := ps.Given(v); ok {
+			return ps.of(ctx, w)
+		}
 		if recv, ok := ps.returnedReceiver(v); ok {
 			return ps.of(recv, w)
 		}
@@ -596,6 +613,30 @@ func (ps *Paths) returnedReceiver(call *ssa.Call) (ssa.Value, bool) {
 	}
 	same := types.Identical(call.Type(), recv.Type())
 	return recv, same && fn.Name() != "WithTx" && !ps.types.Begins(fn) && !ps.binds(fn, recv.Type())
+}
+
+// Given is the argument whose context v carries, when v is a call of a method
+// that returns its receiver with another context, as r.WithContext(ctx) or
+// r.WithHTTP(req). The method gives the type of its receiver, and takes a
+// context, or a value that has one, as *http.Request. A Paths that reads
+// handles gives none.
+func (ps *Paths) Given(v ssa.Value) (ssa.Value, bool) {
+	call, ok := v.(*ssa.Call)
+	if !ok || !ps.contexts {
+		return nil, false
+	}
+	if _, ok := ps.returnedReceiver(call); !ok {
+		return nil, false
+	}
+	c := call.Common()
+	params := c.Signature().Params()
+	for i := range params.Len() {
+		if txcall.HasContext(params.At(i).Type()) {
+			// The receiver of a method called statically is an argument too.
+			return c.Args[len(c.Args)-params.Len()+i], true
+		}
+	}
+	return nil, false
 }
 
 // binds reports whether fn takes a value of its receiver's type, or one that

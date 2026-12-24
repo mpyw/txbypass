@@ -29,6 +29,8 @@ type checker struct {
 	closer *txcloser.Closer
 	// paths says which handle each SSA value is.
 	paths *handle.Paths
+	// contexts says which context each SSA value carries.
+	contexts *handle.Paths
 	// helpers says which calls are invokers: a library's, and
 	// the helpers of the project.
 	helpers *txhelper.Helpers

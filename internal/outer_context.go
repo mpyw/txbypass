@@ -16,7 +16,7 @@ import (
 //
 //declscope:shared // run.go calls it for every invoker whose transaction rides in a context
 func (c *checker) checkOuterContext(o txcall.Invoker, fn *ssa.Function) {
-	outer, ok := c.helpers.Outer(fn, o.Outer, o.Receiver, o.Fields)
+	outer, ok := c.helpers.Outer(c.contexts, fn, o.Outer, o.Receiver, o.Fields)
 	if !ok {
 		return
 	}
@@ -34,6 +34,6 @@ func (c *checker) checkOuterContext(o txcall.Invoker, fn *ssa.Function) {
 	if p, ok := outer.Root().(*ssa.Parameter); ok && outer.Depth() == 0 && o.Nests && scopeGiven(p, c.helpers.GivesContext) {
 		return
 	}
-	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), openedWith: o.Name, tx: o.Tx, unnamed: "the callback's context"}
+	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), paths: c.contexts, openedWith: o.Name, tx: o.Tx, unnamed: "the callback's context"}
 	c.reportScopeUses(s, outer, rule.OuterContext, s.scopeUse(), nil)
 }

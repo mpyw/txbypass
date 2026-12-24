@@ -333,7 +333,7 @@ func (h *Helpers) transactions(fn *ssa.Function, decl *ast.FuncDecl) []helperTra
 		}
 		in := h.prog.Enclosing(fn, stack, n)
 		if o, ok := h.InvokerOf(call); ok && !o.InContext && !o.Builds && o.Tx != nil {
-			outer, ok := h.Outer(in, o.Outer, o.Receiver, o.Fields)
+			outer, ok := h.Outer(h.paths, in, o.Outer, o.Receiver, o.Fields)
 			if !ok {
 				return true
 			}
@@ -355,7 +355,7 @@ func (h *Helpers) transactions(fn *ssa.Function, decl *ast.FuncDecl) []helperTra
 		if !ok {
 			return true
 		}
-		outer, ok := h.Outer(in, b.Outer, b.Receiver, b.Fields)
+		outer, ok := h.Outer(h.paths, in, b.Outer, b.Receiver, b.Fields)
 		if !ok {
 			return true
 		}
@@ -369,8 +369,9 @@ func (h *Helpers) transactions(fn *ssa.Function, decl *ast.FuncDecl) []helperTra
 
 // Outer is the handle that expr gives, in fn, as an invoker or a begin
 // gives its handle: the receiver of a method, through the embedded fields
-// its promotion passes, then fields.
-func (h *Helpers) Outer(fn *ssa.Function, expr ast.Expr, receiver bool, fields []*types.Var) (handle.Path, bool) {
+// its promotion passes, then fields. paths reads it, as a handle or as a
+// context.
+func (h *Helpers) Outer(paths *handle.Paths, fn *ssa.Function, expr ast.Expr, receiver bool, fields []*types.Var) (handle.Path, bool) {
 	var promoted []*types.Var
 	if receiver {
 		sel := expr.(*ast.SelectorExpr)
@@ -381,5 +382,5 @@ func (h *Helpers) Outer(fn *ssa.Function, expr ast.Expr, receiver bool, fields [
 	if !ok {
 		return handle.Path{}, false
 	}
-	return h.paths.Of(ref.X).With(promoted).With(fields), true
+	return paths.Of(ref.X).With(promoted).With(fields), true
 }

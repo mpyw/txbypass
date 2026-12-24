@@ -52,6 +52,7 @@ func Run(pass *analysis.Pass, cfg Config) (any, error) {
 	if runNeedsProgram(pass, c.declared) {
 		c.prog = program.Build(pass, cfgs.NoReturn)
 		c.paths = handle.NewPaths(runModule(pass.Module), c.declared)
+		c.contexts = handle.NewContexts(runModule(pass.Module), c.declared)
 		c.closer = txcloser.New(pass, c.paths, c.declared)
 		c.closer.Export(c.prog)
 		c.helpers = txhelper.NewHelpers(pass, c.prog, c.paths, c.closer, c.declared)
