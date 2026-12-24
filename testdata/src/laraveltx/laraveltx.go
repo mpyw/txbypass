@@ -222,10 +222,10 @@ func NestedValue(ctx context.Context) error {
 func NestedWithAttempts(ctx context.Context) error {
 	return db.Transaction(ctx, func(outer context.Context) error {
 		return db.TransactionWithAttempts(outer, 3, func(context.Context) error {
-			if err := save(ctx); err != nil { // want `^ctx bypasses the transaction opened with db\.Transaction; use the callback's context instead \[outer-context\]$`
+			if err := save(ctx); err != nil { // want `^ctx bypasses the transaction opened with db\.Transaction; name the callback's context parameter and use it instead \[outer-context\]$`
 				return err
 			}
-			return save(outer) // want `^outer bypasses the transaction opened with db\.TransactionWithAttempts; use the callback's context instead \[outer-context\]$`
+			return save(outer) // want `^outer bypasses the transaction opened with db\.TransactionWithAttempts; name the callback's context parameter and use it instead \[outer-context\]$`
 		})
 	})
 }
