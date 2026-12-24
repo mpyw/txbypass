@@ -725,6 +725,21 @@ control "Go: a transaction opened with a request that carries the outer one is n
 control "Go: a request given to db.Outside is a use of the context it is made with" internal/scope.go \
     's/if !txcall\.HasContext\(info/if !txcall.IsContext(info/' \
     "${fixtures[@]}"
+control "Go: a value that carries the outer context and is none is a use" internal/scope.go \
+    's/if r == rule\.OuterContext && !scopeIsContext\(info\.TypeOf\(e\)\) \{/if r == rule.OuterContext \&\& false {/' \
+    "${fixtures[@]}"
+control "Go: a method named as one of a context is one, whatever has it" internal/scope.go \
+    's/ && scopeIsContext\(info\.TypeOf\(sel\.X\)\)$//m' \
+    "${fixtures[@]}"
+control "Go: every interface can stand for a context" internal/scope.go \
+    's/if scopeFitsContext\(t\) \{/if types.IsInterface(t) {/' \
+    "${fixtures[@]}"
+control "Go: what is no context hides the context it is made with" internal/scope.go \
+    's/return !ok \|\| !scopeIsContext\(info\.TypeOf\(sel\.X\)\)/return !ok \&\& sel == nil/' \
+    "${fixtures[@]}"
+control "Go: a call of a context reads its parameter -1" internal/scope.go \
+    's/if i < 0 \{/if i < -1 {/' \
+    "${fixtures[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.

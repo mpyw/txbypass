@@ -134,7 +134,24 @@ var scopeContextMethods = map[string]bool{"Deadline": true, "Done": true, "Err":
 // has none of them, so using it instead does not compile.
 func scopeAsContext(info *types.Info, sel *ast.SelectorExpr) bool {
 	selection := info.Selections[sel]
-	return selection != nil && selection.Kind() == types.MethodVal && scopeContextMethods[sel.Sel.Name]
+	return selection != nil && selection.Kind() == types.MethodVal && scopeContextMethods[sel.Sel.Name] && scopeIsContext(info.TypeOf(sel.X))
+}
+
+// scopeIsContext reports whether a value of type t can stand for a context: t
+// has the methods of context.Context, or is an interface a context fits, as
+// any. A value may carry a context and be none, as the *http.Request or the
+// logger that x.WithContext(ctx) gives, or the method value ctx.Err.
+func scopeIsContext(t types.Type) bool {
+	if scopeFitsContext(t) {
+		return true
+	}
+	for name := range scopeContextMethods {
+		obj, _, _ := types.LookupFieldOrMethod(t, true, nil, name)
+		if _, ok := obj.(*types.Func); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // scopeContextUse reports whether e, which holds the outer context, uses it
@@ -324,7 +341,12 @@ func scopeContextArg(info *types.Info, call *ast.CallExpr, e ast.Expr) bool {
 	if fn, isFunc := typeutil.Callee(info, call).(*types.Func); isFunc && !scopeMethodExpr(info, call.Fun) {
 		sig = fn.Origin().Signature()
 	}
-	return !ok || scopeFitsContext(scopeParam(sig, slices.Index(call.Args, e)))
+	i := slices.Index(call.Args, e)
+	if i < 0 {
+		// The call calls e, a context of a function type.
+		return false
+	}
+	return !ok || scopeFitsContext(scopeParam(sig, i))
 }
 
 // scopeMethodExpr reports whether fun is a method expression, as
@@ -1164,6 +1186,13 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 		// a request, as ctx in r.WithContext(ctx).
 		if _, ok := e.(*ast.CallExpr); ok && ref.X == outer.Root() || s.scopeGivenContext(e, ref) {
 			return true
+		}
+		if r == rule.OuterContext && !scopeIsContext(info.TypeOf(e)) {
+			// Something other than a context, that may be made of one, as
+			// l.WithContext(ctx).Info. What a context selects, as r.Request,
+			// is no use of it.
+			sel, ok := e.(*ast.SelectorExpr)
+			return !ok || !scopeIsContext(info.TypeOf(sel.X))
 		}
 		if r == rule.OuterContext && !scopeContextUse(info, e, stack, s.paths.Of(ref.X).Depth() > outer.Depth()) {
 			return false

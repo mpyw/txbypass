@@ -452,6 +452,8 @@ In the callback of an invoker that carries the transaction in its context, each 
 
 A request made with a context carries that context. In Laravel Go, `r.WithContext(ctx)` with the callback's context carries the transaction, and is not reported. `r.WithContext(r)` is outside, and `r` is reported where it is given. A request made before the transaction, and given to the invoker, carries the outer context. The context it was made with is the outer one too.
 
+Only a value that can stand for a context is reported: one with the methods of `context.Context`, or of an interface that a context fits, as `any`. A `*http.Request`, a logger or a `*gorm.DB` made with `x.WithContext(ctx)` carries the context and is none, so `req != nil` or `logger.Info(...)` is no use. A method that gives the context back is, as `req.Context()`.
+
 The handle the invoker is called on is not reported there. With MongoDB, `coll.InsertOne(sc, doc)` runs in the transaction, because `sc` carries it.
 
 The context of a callback that carries a session, as MongoDB's `WithSession` and `UseSession` give, is not reported inside a transaction on that session. `sess.WithTransaction(sc, ...)` runs with `sc` too, so a statement on `sc` runs inside it.
@@ -549,7 +551,7 @@ Each rule has a boolean flag of its name. Every rule is on by default. The golan
 | A savepoint on a gorm transaction this analysis does not know as one, as a `*gorm.DB` parameter of a declared function | It is reported. The type does not say that the handle is a transaction |
 | A helper given the handle and the transaction, as `audit(db, tx)` | Not reported. A call given both keeps the handle beside the transaction, as a constructor does |
 | A framework context given to a helper that takes its own type, as `saveOrder(c)` with a `*gin.Context` parameter, which runs a statement with it | Not reported. A parameter of a concrete type takes it as that type, not as a context, and the helper is not read |
-| The context that the outer one was made from, as `r` inside `db.Transaction(made, ...)` after `made := r.WithContext(context.WithValue(r, k, v))` | Not reported. They are two contexts, and what a function makes of a context is not read |
+| The context that the outer one was made from, as `r` inside `db.Transaction(made, ...)` after `made := r.WithContext(context.WithValue(r, k, v))` | Not reported. They are two contexts, and what a function makes of a context is not read. `r.Context()` is a context of its own too, so `req` is not reported inside `db.Transaction(r, ...)` after `req := r.WithContext(context.WithValue(r.Context(), k, v))` |
 | `r.WithContext(other)` inside a callback, where `other` is a context the invoker was not given, as a parameter of the function | Not reported. Nothing says that `other` is outside the transaction |
 | `r.WithHTTP(r.Request)` inside a callback opened with `r` | Not reported. `r.Request` is a field of `r`, not a context |
 | A write on go-redis's `tx` inside `tx.TxPipelined`, in a `Watch` callback | Not reported. The optimistic pattern reads and watches keys on `tx` there on purpose, before `MULTI`. Reading the pipeline of `tx` would report those, with a fix that breaks them |
