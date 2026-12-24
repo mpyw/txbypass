@@ -34,6 +34,6 @@ func (c *checker) checkOuterContext(o txcall.Invoker, fn *ssa.Function) {
 	if p, ok := outer.Root().(*ssa.Parameter); ok && outer.Depth() == 0 && o.Nests && scopeGiven(p, c.helpers.GivesContext) {
 		return
 	}
-	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), paths: c.contexts, openedWith: o.Name, tx: o.Tx, unnamed: "the callback's context"}
-	c.reportScopeUses(s, outer, rule.OuterContext, s.scopeUse(), nil)
+	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), paths: c.contexts, openedWith: o.Name, tx: o.Tx, unnamed: "name the callback's context parameter and use it instead"}
+	c.reportScopeUses(s, outer, rule.OuterContext, s.scopeFix(), nil)
 }

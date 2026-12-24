@@ -25,7 +25,7 @@ func (c *checker) checkOuterHandle(o txcall.Invoker, fn *ssa.Function) {
 		return
 	}
 	lit := c.prog.Func(o.Callback)
-	s := txScope{root: o.Callback.Body, fn: lit, paths: c.paths, openedWith: o.Name, tx: o.Tx, unnamed: "the callback's transaction", builds: o.Builds}
+	s := txScope{root: o.Callback.Body, fn: lit, paths: c.paths, openedWith: o.Name, tx: o.Tx, unnamed: "use the callback's transaction instead", builds: o.Builds}
 	if o.Tx != nil {
 		tx, ok := program.Param(lit, c.pass.TypesInfo.Defs[o.Tx])
 		if !ok {
@@ -35,7 +35,7 @@ func (c *checker) checkOuterHandle(o txcall.Invoker, fn *ssa.Function) {
 		}
 		s.txs = []handle.Path{c.paths.Of(tx)}
 	}
-	c.reportScopeUses(s, outer, rule.OuterHandle, s.scopeUse(), nil)
+	c.reportScopeUses(s, outer, rule.OuterHandle, s.scopeFix(), nil)
 	c.reportScopeQueries(s)
 }
 
@@ -77,7 +77,7 @@ func (c *checker) checkOuterHandleBegin(fn *ssa.Function, body *ast.BlockStmt, b
 	}
 	r := region.Begun(call, c.closer, c.paths)
 	s := txScope{root: body, fn: fn, paths: c.paths, region: r, openedWith: b.Name, tx: b.Tx, txs: r.Txs()}
-	c.reportScopeUses(s, outer, rule.OuterHandle, s.scopeUse(), nil)
+	c.reportScopeUses(s, outer, rule.OuterHandle, s.scopeFix(), nil)
 	c.reportScopeQueries(s)
 }
 

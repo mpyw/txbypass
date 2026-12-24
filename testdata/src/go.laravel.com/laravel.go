@@ -7,3 +7,7 @@ package laravel
 import "context"
 
 func Background(ctx context.Context, work func(ctx context.Context) error) {}
+
+func OnFinish(ctx context.Context, fn func(ctx context.Context) error) {}
+
+func OnFinishFor[K comparable](ctx context.Context, key K, fn func(ctx context.Context) error) {}

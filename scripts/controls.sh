@@ -743,6 +743,20 @@ control "Go: another context kept in a field of the outer one is the outer one" 
 control "Go: a call of a context reads its parameter -1" internal/scope.go \
     's/if i < 0 \{/if i < -1 {/' \
     "${fixtures[@]}"
+
+# The functions of Laravel Go that run outside the transaction (#281).
+control "Go: a function of AfterResponse runs inside the transaction" internal/txcall/laravel.go \
+    's/\t"\(\*go\.laravel\.com\/web\.Request\)\.AfterResponse": [^\n]*\n//' \
+    "${fixtures[@]}"
+control "Go: the key of OnFinishFor is its function" internal/txcall/laravel.go \
+    's/(OnFinishFor": +)2/${1}1/' \
+    "${fixtures[@]}"
+control "Go: a method expression gives its function in the receiver's place" internal/scope.go \
+    's/\t\ti\+\+\n/\t\ti += 0\n/' \
+    "${fixtures[@]}"
+control "Go: a context with no name is told to be used, not named" internal/outer_context.go \
+    's/name the callback.s context parameter and use it instead/use the callback\x27s context instead/' \
+    "${fixtures[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.

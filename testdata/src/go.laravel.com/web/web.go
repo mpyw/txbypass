@@ -6,6 +6,8 @@ package web
 
 import (
 	"context"
+	"io"
+	"iter"
 	"net/http"
 	"time"
 )
@@ -29,3 +31,19 @@ func (r *Request) WithHTTP(request *http.Request) *Request { return &Request{Req
 func (r *Request) IP() string { return "" }
 
 func (r *Request) Background(work func(ctx context.Context) error) {}
+
+func (r *Request) AfterResponse(clean func()) {}
+
+// Response is a response.
+type Response struct{}
+
+func (res *Response) Then(finish func(r *Request, res *Response) error) *Response { return res }
+
+// Event is a server-sent event.
+type Event struct{}
+
+func Stream(produce func(w io.Writer) error) *Response                      { return nil }
+func StreamDownload(name string, produce func(w io.Writer) error) *Response { return nil }
+func StreamEvents(produce func(send func(Event) error) error) *Response     { return nil }
+func StreamJSON[T any](items iter.Seq2[T, error]) *Response                 { return nil }
+func Events(events iter.Seq[Event]) *Response                               { return nil }

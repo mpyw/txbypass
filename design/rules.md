@@ -321,7 +321,7 @@ An instruction is in the region when some path from the function's entry that ta
 | --- | --- |
 | A deferred statement of the function that holds the begin | It runs when the function returns. A deferred statement in a function literal runs when the literal returns, so it is read |
 | A function given to `t.Cleanup`, anywhere in a scope | It runs after the test returns, as a deferred call does. A rollback in it does not end the region, and a use in it is not read. A call among the arguments of `t.Cleanup` or of a deferred call runs where it stands, so it is read. A test helper of the package may use a handle only in a function it gives to `t.Cleanup`, as one that drops a table. It may be a function, a method or a generic function. Giving it the handle is no use either. A defer in the helper runs when it returns, inside the transaction, so it is a use |
-| A function given to Laravel Go's `db.AfterCommit`, `laravel.Background`, or `Background` of a `*web.Request`, anywhere in a scope | It runs once the outermost transaction has committed, or in a goroutine outside it. The transaction's context fails there, so a use of the outer one in it is not read. The other arguments, and a call that makes the function, are |
+| A function given to one of Laravel Go's functions that [run it outside the transaction](#laravel-gos-functions-that-run-outside-the-transaction), anywhere in a scope | The transaction's context fails there, so a use of the outer one in it is not read. The other arguments, and a call that makes the function, are |
 | Code after a branch that may end the transaction | Not every path leaves it open |
 
 The check sees the error set on the true edge of `err != nil`, and on the false edge of `err == nil`. A begin with no error result, as gorm's `Begin`, reports failure in the transaction's `Error` field, so `tx.Error` is its error. That is the field of the begin's value only: `tx.Create(u).Error` is another statement's error. Here `err` is the begin's own error value. A later `err` that another call assigned is another value.
@@ -470,26 +470,42 @@ Laravel Go's `view.Render` needs the `*web.Request` itself as its context: a vie
 
 The outer context is reported where it is used as a context: given to a call, or with a method of `context.Context` called on it. A web framework's context, as gin's `*gin.Context`, has methods and fields of its own, as `c.JSON(...)` and `c.Request`. They run no statement, and the inner context has none of them, so they are not reported. A method of them that gives a context back is a use, as `c.Request.Context()`. Giving the outer context where a plain context does not fit is no use either. That is a parameter, a field, an element, a channel or a variable of a concrete type, as `*gin.Context`. It is also an interface with methods `context.Context` lacks, as fiber v3's `fiber.Ctx`. MongoDB's session ends with `CommitTransaction`, `AbortTransaction` and `EndSession`. They take a context only for its deadline, so giving them the outer context is no use.
 
+### Laravel Go's functions that run outside the transaction
+
+These run the function they are given outside the transaction around the call. A query with the transaction's context fails there with `db.ErrTransactionEnded`, so a use of the outer context in that function is not reported:
+
+| Function | Runs what it is given |
+| --- | --- |
+| `db.AfterCommit`, `laravel.Background` | Once the outermost transaction has committed |
+| `Background` of a `*web.Request` | In a goroutine, at once |
+| `laravel.OnFinish`, `laravel.OnFinishFor` | When the request, command or job finishes. The function is given a context without the transaction |
+| `AfterResponse` of a `*web.Request` | After the response is sent, or at once when it was sent before the call. The request is canceled by then, so a query with it fails too, and `context.WithoutCancel(r)` works |
+| `web.Stream`, `web.StreamDownload`, `web.StreamEvents`, `web.StreamJSON`, `web.Events` | While the response is sent, after the handler has returned |
+| `Then` of a `*web.Response` | Once the handler has returned the response |
+| `inertia.Lazy`, `inertia.Optional`, `inertia.Defer` | When the page is rendered, after the handler has returned |
+
+`cache.Flexible` is none of them: it runs its function at once, inside the transaction, when the cache has no value.
+
 ## Messages
 
 Every report of a rule has one shape. A report about a directive has its own, listed in [Directives](#directives):
 
 ```text
-<use> bypasses the transaction opened with <call>; use <instead> instead [<rule>]
+<use> bypasses the transaction opened with <call>; <fix> [<rule>]
 ```
 
 | Part | Spelled as |
 | --- | --- |
 | `<use>` | The variable, then each field, joined by dots, up to the outer handle's depth and without the embedded fields, as the source leaves them out. `db.writer`, promoted from an embedded `dbbase`, is spelled `db.writer`. An embedded field stays when a field of the same name shadows the one it holds: `o.Inner.db` stays `o.Inner.db` when `o` has a `db` of its own. A variable of another package is qualified by its package's name |
 | `<call>` | A method by its name, as `Transaction`. A function by its package's name and its own, as `pgx.BeginFunc` |
-| `<instead>` | The transaction's variable or parameter. For a handle rebound with `WithTx`, the variable its result is assigned to, or the call as written |
+| `<fix>` | `use <name> instead`. `<name>` is the transaction's variable or parameter. For a handle rebound with `WithTx`, it is the variable its result is assigned to, or the call as written |
 
 When the callback's parameter is unnamed or `_`:
 
-| Rule | `<instead>` |
+| Rule | `<fix>` |
 | --- | --- |
-| `outer-handle` | `the callback's transaction` |
-| `outer-context` | `the callback's context` |
+| `outer-handle` | `use the callback's transaction instead` |
+| `outer-context` | `name the callback's context parameter and use it instead`. It suggests no name, since `ctx` is often taken there |
 
 ## Positions
 
@@ -537,6 +553,9 @@ Each rule has a boolean flag of its name. Every rule is on by default. The golan
 | A Firestore reference built in the scope, then used to run outside it. `ref := client.Doc(p)` then `ref.Set(ctx, v)` is one | `ref` is a reference, not the client |
 | An invoker or a begin called through a method expression or a function value | The selector names no handle, or there is no selector |
 | Laravel Go's `r.Background(work)` inside the callback | Not reported. The request carries no transaction, so the work starts at once, and a rollback doesn't discard it. Use `laravel.Background(ctx, work)`, which waits for the commit |
+| Laravel Go's `r.AfterResponse(func() { model.Create(r, &order) })` inside the callback | Not reported, though `r` is canceled by then. The transaction is not the cause: the query fails outside a callback too |
+| A function that Laravel Go runs after the handler, kept in a struct or a map, as `web.EventStream{Stream: fn}` or `inertia.Props{"posts": fn}` | It is read as part of the transaction. Only the arguments of the [listed functions](#laravel-gos-functions-that-run-outside-the-transaction) are left out |
+| An iterator made with the outer context, as `web.StreamJSON(model.Query[User]().LazyByID(r, 500))` inside Laravel Go's callback | It is reported, since the call runs where it stands. Its queries run after the transaction, where the transaction's context fails. Say so with `db.Outside(r)` |
 | A connection taken before Laravel Go's callback, as `conn := db.From(r)`, then used inside it | Not reported. `outer-context` follows the context, not a connection made from it |
 | Laravel Go's `conn.Within(ctx)` with the transaction's context, after `tx, err := conn.Begin(...)` | It is reported, though it gives the transaction. Use `tx` |
 | A query with the plain context after Laravel Go's `tx, err := conn.Begin(ctx)`, as `model.Create(ctx, &order)` | Not reported. The begin is opened on `conn`, not on `ctx`. The query joins the transaction only with `tx.Context(ctx)` |

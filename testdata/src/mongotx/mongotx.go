@@ -25,7 +25,7 @@ func WithTransaction(ctx context.Context, sess *mongo.Session, coll *mongo.Colle
 
 func WithSession(ctx context.Context, sess *mongo.Session, coll *mongo.Collection, u *User) error {
 	return mongo.WithSession(ctx, sess, func(_ context.Context) error {
-		_, err := coll.InsertOne(ctx, u) // want `^ctx bypasses the transaction opened with mongo\.WithSession; use the callback's context instead \[outer-context\]$`
+		_, err := coll.InsertOne(ctx, u) // want `^ctx bypasses the transaction opened with mongo\.WithSession; name the callback's context parameter and use it instead \[outer-context\]$`
 		return err
 	})
 }

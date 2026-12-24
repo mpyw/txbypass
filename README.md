@@ -779,6 +779,22 @@ db.Transaction(r, func(ctx context.Context) error {
 <td>
 
 ```go
+db.Transaction(r, func(ctx context.Context) error {
+	r.AfterResponse(func() {
+		cleanup(context.WithoutCancel(r))
+	})
+	return model.Create(ctx, &order)
+})
+```
+
+</td>
+<td>✅</td>
+<td>So does one that Laravel Go runs when the request finishes, or later. <a href="design/rules.md#laravel-gos-functions-that-run-outside-the-transaction">The full list</a> has <code>laravel.OnFinish</code>, <code>web.Stream</code> and others</td>
+</tr>
+<tr>
+<td>
+
+```go
 db.RunInTx(ctx, nil, func(
 	ctx context.Context,
 	tx bun.Tx,
@@ -1268,6 +1284,19 @@ db.Transaction(r, func(outer context.Context) error {
 </td>
 <td>❌</td>
 <td>In Laravel Go, a nested transaction holds the connection until it ends. The query fails with <code>db.ErrSavepointOpen</code></td>
+</tr>
+<tr>
+<td>
+
+```go
+db.Transaction(ctx, func(context.Context) error {
+	return model.Create(ctx, &order)
+})
+```
+
+</td>
+<td>❌</td>
+<td>The callback's context has no name. The report says to give it one: <code>name the callback's context parameter and use it instead</code></td>
 </tr>
 </tbody>
 </table>

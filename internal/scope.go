@@ -42,7 +42,7 @@ type txScope struct {
 	tx *ast.Ident
 	// txs are the values of the transaction, which WithTx is called with.
 	txs []handle.Path
-	// unnamed is what a message suggests when tx is nil.
+	// unnamed is what a message says to do when tx is nil.
 	unnamed string
 	// builds reports whether the handle builds references for the
 	// transaction, so that a use counts only when it runs. See
@@ -280,17 +280,17 @@ func scopeMeantOutside(info *types.Info, stack []ast.Node) bool {
 	return false
 }
 
-// scopeInnermost is what a use of the outer context, inside transactions
-// nested in s, should use instead: the context of the innermost callback
-// whose transaction was opened with the context of the callback around it,
-// and so on up to s. One opened with another context, as that of another
-// database, is no part of the transaction. A nested transaction may refuse
-// the context of the callback around it. It gives nothing for a use in no
-// such callback. A request that carries that context, as r.WithContext(ctx),
-// opens it too. stack holds the use's ancestors.
+// scopeInnermost is what a message says to do about a use of the outer
+// context, inside transactions nested in s: to use the context of the
+// innermost callback whose transaction was opened with the context of the
+// callback around it, and so on up to s. One opened with another context, as
+// that of another database, is no part of the transaction. A nested
+// transaction may refuse the context of the callback around it. It gives
+// nothing for a use in no such callback. A request that carries that context,
+// as r.WithContext(ctx), opens it too. stack holds the use's ancestors.
 func (c *checker) scopeInnermost(s txScope, stack []ast.Node) (string, bool) {
 	info := c.pass.TypesInfo
-	use, found := "", false
+	fix, found := "", false
 	cur, fn := s.tx, s.fn
 	for i, n := range stack {
 		call, ok := n.(*ast.CallExpr)
@@ -306,9 +306,9 @@ func (c *checker) scopeInnermost(s txScope, stack []ast.Node) (string, bool) {
 			break
 		}
 		cur, fn, found = o.Tx, c.prog.Func(o.Callback), true
-		use = txScope{tx: o.Tx, unnamed: s.unnamed}.scopeUse()
+		fix = txScope{tx: o.Tx, unnamed: s.unnamed}.scopeFix()
 	}
-	return use, found
+	return fix, found
 }
 
 // scopeCarries reports whether e, in the function in, carries the context
@@ -879,8 +879,8 @@ func (c *checker) walkScope(s txScope, visit, promoted scopeVisit) {
 	}
 	// later holds what runs after the scope: the function and the
 	// arguments of a deferred call, and the function given to t.Cleanup, or
-	// to Laravel Go to run after the commit. A call among them runs where it
-	// stands, so it is read.
+	// to Laravel Go to run outside the transaction. A call among them runs
+	// where it stands, so it is read.
 	later := make(map[ast.Node]bool)
 	ast.PreorderStack(s.root, nil, func(n ast.Node, stack []ast.Node) bool {
 		if later[n] {
@@ -910,7 +910,7 @@ func (c *checker) walkScope(s txScope, visit, promoted scopeVisit) {
 					scopeLater(later, arg)
 				}
 			}
-			if work, ok := scopeAfterCommit(c.pass.TypesInfo, n); ok {
+			if work, ok := scopeLaravelLater(c.pass.TypesInfo, n); ok {
 				scopeLater(later, work)
 			}
 		case *ast.FuncLit:
@@ -975,7 +975,7 @@ func scopeIsLiteral(n ast.Node) bool {
 // converted to a named function type, or named in a local of the callback
 // that nothing else uses. Such a literal runs once the callback has
 // returned, outside the transaction, on purpose. So does one given to Laravel
-// Go to run after the commit.
+// Go to run there.
 func (c *checker) scopeHooks(root ast.Node) map[*ast.FuncLit]bool {
 	info := c.pass.TypesInfo
 	locals := make(map[types.Object]*ast.FuncLit)
@@ -990,7 +990,7 @@ func (c *checker) scopeHooks(root ast.Node) map[*ast.FuncLit]bool {
 				locals[info.Defs[n.Lhs[0].(*ast.Ident)]] = lit
 			}
 		case *ast.CallExpr:
-			if work, ok := scopeAfterCommit(info, n); ok {
+			if work, ok := scopeLaravelLater(info, n); ok {
 				given = append(given, work)
 			}
 		case *ast.Ident:
@@ -1014,15 +1014,19 @@ func (c *checker) scopeHooks(root ast.Node) map[*ast.FuncLit]bool {
 	return hooks
 }
 
-// scopeAfterCommit is the function that call gives Laravel Go to run after
-// the commit. The arguments may be one call with several results, which
+// scopeLaravelLater is the function that call gives Laravel Go to run outside
+// the transaction. The arguments may be one call with several results, which
 // shows none.
-func scopeAfterCommit(info *types.Info, call *ast.CallExpr) (ast.Expr, bool) {
+func scopeLaravelLater(info *types.Info, call *ast.CallExpr) (ast.Expr, bool) {
 	fn, ok := typeutil.Callee(info, call).(*types.Func)
 	if !ok {
 		return nil, false
 	}
-	i, ok := txcall.LaravelAfterCommit(fn)
+	i, ok := txcall.LaravelLater(fn)
+	if scopeMethodExpr(info, call.Fun) {
+		// The receiver is the first argument.
+		i++
+	}
 	if !ok || i >= len(call.Args) {
 		return nil, false
 	}
@@ -1161,12 +1165,12 @@ func scopeWritten(e ast.Expr, stack []ast.Node) bool {
 }
 
 // reportScopeUses reports, as rule r, each expression in s that is the
-// handle outer. use is what the message tells the reader to use instead. An
-// expression in exempt is not read, and neither is a chain built on one, as
-// in q.WithTx(tx).CreateUser(ctx).
+// handle outer. fix is what the message tells the reader to do. An expression
+// in exempt is not read, and neither is a chain built on one, as in
+// q.WithTx(tx).CreateUser(ctx).
 //
 //declscope:shared // the rules report what their scopes find through it
-func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use string, exempt map[ast.Node]bool) {
+func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, fix string, exempt map[ast.Node]bool) {
 	info := c.pass.TypesInfo
 	// A scope that writes the handle, or what holds it, may run on another
 	// value after the write: s.db = tx makes s.db the transaction. Which
@@ -1201,7 +1205,7 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 			return false
 		}
 		if !scopeMetadata(info, e) {
-			c.reportScopeUse(s, e, stack, outer, r, use)
+			c.reportScopeUse(s, e, stack, outer, r, fix)
 		}
 		return false
 	}
@@ -1225,7 +1229,7 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 			return false
 		}
 		if !scopeMetadata(info, e) {
-			c.reportScopeUse(s, e, stack, outer, r, use)
+			c.reportScopeUse(s, e, stack, outer, r, fix)
 		}
 		return false
 	}
@@ -1243,7 +1247,7 @@ func (s txScope) scopeGivenContext(e ast.Expr, ref *ssa.DebugRef) bool {
 
 // reportScopeUse reports the use e of the handle outer, unless it builds a
 // reference that runs nothing, or leaves the transaction on purpose.
-func (c *checker) reportScopeUse(s txScope, e ast.Expr, stack []ast.Node, outer handle.Path, r rule.Name, use string) {
+func (c *checker) reportScopeUse(s txScope, e ast.Expr, stack []ast.Node, outer handle.Path, r rule.Name, fix string) {
 	info := c.pass.TypesInfo
 	if s.builds && !scopeRuns(info, e, stack) {
 		return
@@ -1253,10 +1257,10 @@ func (c *checker) reportScopeUse(s txScope, e ast.Expr, stack []ast.Node, outer 
 			return
 		}
 		if inner, ok := c.scopeInnermost(s, stack); ok {
-			use = inner
+			fix = inner
 		}
 	}
-	c.report(e.Pos(), r, spell.Of(info, e, c.pass.Pkg, outer.Depth())+" bypasses the transaction opened with "+s.openedWith+"; use "+use+" instead")
+	c.report(e.Pos(), r, spell.Of(info, e, c.pass.Pkg, outer.Depth())+" bypasses the transaction opened with "+s.openedWith+"; "+fix)
 }
 
 // scopeChainsOn reports whether e is an expression in exempt, or a chain of
@@ -1329,14 +1333,19 @@ func scopeTakesContext(info *types.Info, call *ast.CallExpr) bool {
 	return false
 }
 
-// scopeUse is what a message in s suggests in place of the outer handle.
+// scopeFix is what a message in s says to do about the outer handle.
 //
 //declscope:shared // the rules phrase their messages with it
-func (s txScope) scopeUse() string {
+func (s txScope) scopeFix() string {
 	if s.tx == nil {
 		return s.unnamed
 	}
-	return s.tx.Name
+	return scopeUseInstead(s.tx.Name)
+}
+
+// scopeUseInstead says to use the transaction, named name.
+func scopeUseInstead(name string) string {
+	return "use " + name + " instead"
 }
 
 // scopeQueries is a handle that a WithTx call in a scope rebinds to the
@@ -1377,7 +1386,7 @@ func (c *checker) reportScopeQueries(s txScope) {
 		return true
 	}, nil)
 	for _, q := range found {
-		c.reportScopeUses(s, q.outer, rule.OuterHandle, q.use, exempt)
+		c.reportScopeUses(s, q.outer, rule.OuterHandle, scopeUseInstead(q.use), exempt)
 	}
 }
 
