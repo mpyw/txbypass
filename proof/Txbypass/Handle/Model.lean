@@ -50,7 +50,10 @@ inductive Node where
   conversion (`:169`, `:171`, `:173`), a type assertion that panics when it
   fails (`:175`), a method value that binds its receiver (`:181`), a free
   variable bound by its closure (`:186`), and a call of a method that returns
-  its receiver (`:206`, `returnedReceiver`). -/
+  its receiver (`:206`, `returnedReceiver`). When `Of` is asked for the context
+  a value carries, a call that puts a context in its receiver's place copies
+  that argument instead (`Given`, issue #278). Which operand `x` is comes from
+  the types, which the model does not read. -/
   | copy (x : Nat)
   /-- A field selected from the handle of `x` (`handle.go:165`, `:167`). -/
   | field (x f : Nat)

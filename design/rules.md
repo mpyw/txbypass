@@ -259,6 +259,8 @@ A handle is a root value and the fields selected from it. The root is what the S
 
 Two values are the same handle when they have the same root and the same fields. A use reaches the outer handle when it is the outer handle, or a field selected from it: reading `db.Error` reads `db`. A method or a field promoted from an embedded handle reaches it through the embedded field, as `s.Create(u)` reaches `s.DB`.
 
+The context a value carries is read the same way, with one difference. A method that gives its receiver's type and takes a context gives a value that carries that context: `r.WithContext(ctx)` is `r` as a handle, and `ctx` as a context. So does one that takes a value with a method `Context() context.Context`, as `r.WithHTTP(req)`, which carries the context of `req`. [`outer-context`](#outer-context) reads contexts, and `outer-handle` reads handles (issue #278).
+
 A struct that embeds the handle is not the handle. It may hold other things, as a logger, a cache, a mutex or a second handle. So `s.validate(u)`, `s.logger.Printf(...)` and `s.Lock()` are no uses of `s.DB`. A parameter of the callback with the outer handle's name is another value.
 
 A read of a field of the handle that holds a basic value or an error is no use, nor is a variable that holds one. In gorm, `db.Create(x).Error` is reported once, at the statement. Reading the error or `RowsAffected` afterwards runs nothing, and an ignore on the statement leaves no report behind.
@@ -448,13 +450,15 @@ In each scope opened on a handle, each expression that names the outer handle is
 
 In the callback of an invoker that carries the transaction in its context, each expression that names the outer context is reported. The outer context is a handle too: `s.ctx` is one.
 
+A request made with a context carries that context. In Laravel Go, `r.WithContext(ctx)` with the callback's context carries the transaction, and is not reported. `r.WithContext(r)` is outside, and `r` is reported where it is given. A request made before the transaction, and given to the invoker, carries the outer context. The context it was made with is the outer one too.
+
 The handle the invoker is called on is not reported there. With MongoDB, `coll.InsertOne(sc, doc)` runs in the transaction, because `sc` carries it.
 
 The context of a callback that carries a session, as MongoDB's `WithSession` and `UseSession` give, is not reported inside a transaction on that session. `sess.WithTransaction(sc, ...)` runs with `sc` too, so a statement on `sc` runs inside it.
 
 A transaction manager that nests, as go-transaction-manager's `Do` and go-rel's `Transaction`, joins the transaction of the context it is given, or opens a savepoint in it. Inside one given another callback's context, that context is not reported.
 
-In callbacks nested in each other, a message names the context of the innermost one. Its transaction must be opened with the context of the callback around it, and so on up to the callback the message is about. A callback whose transaction is opened with another context, as `db.Connection(ctx, "reporting")`, runs on another connection. Then the message names the context around it.
+In callbacks nested in each other, a message names the context of the innermost one. Its transaction must be opened with the context of the callback around it, or a request that carries it, and so on up to the callback the message is about. A callback whose transaction is opened with another context, as `db.Connection(ctx, "reporting")`, runs on another connection. Then the message names the context around it.
 
 Laravel Go's `db.Transaction` opens a savepoint when it is given another callback's context. The savepoint holds the connection, so a query with that context fails with `db.ErrSavepointOpen` until the savepoint ends. It is reported there. A savepoint of its `*db.DB`, opened with `Begin`, is not read, as for the other libraries: the outermost transaction may be rolled back while the savepoint is open.
 
@@ -545,5 +549,8 @@ Each rule has a boolean flag of its name. Every rule is on by default. The golan
 | A savepoint on a gorm transaction this analysis does not know as one, as a `*gorm.DB` parameter of a declared function | It is reported. The type does not say that the handle is a transaction |
 | A helper given the handle and the transaction, as `audit(db, tx)` | Not reported. A call given both keeps the handle beside the transaction, as a constructor does |
 | A framework context given to a helper that takes its own type, as `saveOrder(c)` with a `*gin.Context` parameter, which runs a statement with it | Not reported. A parameter of a concrete type takes it as that type, not as a context, and the helper is not read |
+| The context that the outer one was made from, as `r` inside `db.Transaction(made, ...)` after `made := r.WithContext(context.WithValue(r, k, v))` | Not reported. They are two contexts, and what a function makes of a context is not read |
+| `r.WithContext(other)` inside a callback, where `other` is a context the invoker was not given, as a parameter of the function | Not reported. Nothing says that `other` is outside the transaction |
+| `r.WithHTTP(r.Request)` inside a callback opened with `r` | Not reported. `r.Request` is a field of `r`, not a context |
 | A write on go-redis's `tx` inside `tx.TxPipelined`, in a `Watch` callback | Not reported. The optimistic pattern reads and watches keys on `tx` there on purpose, before `MULTI`. Reading the pipeline of `tx` would report those, with a fix that breaks them |
 | A use of the outer context for something other than the database, such as logging | It is reported. The inner context carries the same values, so the fix still applies. A field of the outer context, or a method `context.Context` lacks, as gin's `c.JSON(...)`, is not reported: the inner context has none of them |

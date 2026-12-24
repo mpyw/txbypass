@@ -80,6 +80,7 @@ func Handler(c *gin.Context, m *manager.Manager) error {
 		_ = c.Value("user")           // want `^c bypasses the transaction opened with Do; use ctx instead \[outer-context\]$`
 		_ = save(c.Request.Context()) // want `^c bypasses the transaction opened with Do; use ctx instead \[outer-context\]$`
 		_ = len(c.Copy().Param("id"))
+		_ = save(c.Copy()) // want `^c bypasses the transaction opened with Do; use ctx instead \[outer-context\]$`
 		c.JSON(201, gin.H{"id": id})
 		render(c, id)
 		_ = audit{c: c}

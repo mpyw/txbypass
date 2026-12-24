@@ -20,12 +20,12 @@ import (
 //
 //declscope:shared // run.go calls it for every invoker
 func (c *checker) checkOuterHandle(o txcall.Invoker, fn *ssa.Function) {
-	outer, ok := c.helpers.Outer(fn, o.Outer, o.Receiver, o.Fields)
+	outer, ok := c.helpers.Outer(c.paths, fn, o.Outer, o.Receiver, o.Fields)
 	if !ok || o.Nests && c.outerHandleSavepoint(outer) {
 		return
 	}
 	lit := c.prog.Func(o.Callback)
-	s := txScope{root: o.Callback.Body, fn: lit, openedWith: o.Name, tx: o.Tx, unnamed: "the callback's transaction", builds: o.Builds}
+	s := txScope{root: o.Callback.Body, fn: lit, paths: c.paths, openedWith: o.Name, tx: o.Tx, unnamed: "the callback's transaction", builds: o.Builds}
 	if o.Tx != nil {
 		tx, ok := program.Param(lit, c.pass.TypesInfo.Defs[o.Tx])
 		if !ok {
@@ -71,12 +71,12 @@ func (c *checker) checkOuterHandleBegin(fn *ssa.Function, body *ast.BlockStmt, b
 		// The begin is in code that no path reaches. It never runs.
 		return
 	}
-	outer, ok := c.helpers.Outer(fn, b.Outer, b.Receiver, b.Fields)
+	outer, ok := c.helpers.Outer(c.paths, fn, b.Outer, b.Receiver, b.Fields)
 	if !ok || b.Nests && c.outerHandleSavepoint(outer) {
 		return
 	}
 	r := region.Begun(call, c.closer, c.paths)
-	s := txScope{root: body, fn: fn, region: r, openedWith: b.Name, tx: b.Tx, txs: r.Txs()}
+	s := txScope{root: body, fn: fn, paths: c.paths, region: r, openedWith: b.Name, tx: b.Tx, txs: r.Txs()}
 	c.reportScopeUses(s, outer, rule.OuterHandle, s.scopeUse(), nil)
 	c.reportScopeQueries(s)
 }

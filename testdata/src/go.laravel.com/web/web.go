@@ -20,6 +20,12 @@ func (r *Request) Done() <-chan struct{}                   { return nil }
 func (r *Request) Err() error                              { return nil }
 func (r *Request) Value(key any) any                       { return nil }
 
+func (r *Request) WithContext(ctx context.Context) *Request {
+	return &Request{Request: r.Request.WithContext(ctx)}
+}
+
+func (r *Request) WithHTTP(request *http.Request) *Request { return &Request{Request: request} }
+
 func (r *Request) IP() string { return "" }
 
 func (r *Request) Background(work func(ctx context.Context) error) {}

@@ -700,6 +700,31 @@ control "Go: a load of a variable with one store is the value stored, though the
 control "Go: a variable a stale load's value is read from counts as fixed though it is written between the store and the load" internal/handle/stale.go \
     's/return !slices\.ContainsFunc\(set\.whole, on\)/return true || !slices.ContainsFunc(set.whole, on)/' \
     "${oracle[@]}"
+
+# The context a value carries (#278). The operand Of goes on to is chosen by
+# types, which the model does not read, so the fixtures see these.
+fixtures=(go test -count=1 -run '^TestAnalyzer$' .)
+control "Go: a request made with a context is its receiver, as before #278" internal/handle/handle.go \
+    's/ps\.contexts = true/ps.contexts = false/' \
+    "${fixtures[@]}"
+control "Go: a handle made with a context is the context" internal/handle/handle.go \
+    's/if !ok \|\| !ps\.contexts \{/if !ok {/' \
+    "${fixtures[@]}"
+control "Go: a request made with another request is its receiver" internal/handle/handle.go \
+    's/if txcall\.HasContext\(params/if txcall.IsContext(params/' \
+    "${fixtures[@]}"
+control "Go: the receiver is taken for the context a method is given" internal/handle/handle.go \
+    's/c\.Args\[len\(c\.Args\)-params\.Len\(\)\+i\]/c.Args[i]/' \
+    "${fixtures[@]}"
+control "Go: a request made with the outer context is reported, not the context" internal/scope.go \
+    's/return isCall && given/return isCall \&\& given \&\& false/' \
+    "${fixtures[@]}"
+control "Go: a transaction opened with a request that carries the outer one is no part of it" internal/scope.go \
+    's/return ok && evaluated && s\.paths/return false \&\& ok \&\& evaluated \&\& s.paths/' \
+    "${fixtures[@]}"
+control "Go: a request given to db.Outside is a use of the context it is made with" internal/scope.go \
+    's/if !txcall\.HasContext\(info/if !txcall.IsContext(info/' \
+    "${fixtures[@]}"
 }
 
 # Count the controls this run takes, so that each line can say how far it is.

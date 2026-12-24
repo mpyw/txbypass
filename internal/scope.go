@@ -28,6 +28,9 @@ type txScope struct {
 	root ast.Node
 	// fn is root's function.
 	fn *ssa.Function
+	// paths tells which values are the outer handle, or carry the outer
+	// context.
+	paths *handle.Paths
 	// region is where a begun transaction is open in fn. It is nil for a
 	// callback, which is inside throughout.
 	region *region.Region
@@ -248,7 +251,8 @@ func scopeMeantOutside(info *types.Info, stack []ast.Node) bool {
 			if fn, ok := typeutil.Callee(info, n).(*types.Func); ok && txcall.LaravelOutside(fn) {
 				return true
 			}
-			if !txcall.IsContext(info.TypeOf(n)) {
+			// A request made of the context, as r.WithContext(ctx), has it.
+			if !txcall.HasContext(info.TypeOf(n)) {
 				return false
 			}
 		default:
@@ -265,11 +269,12 @@ func scopeMeantOutside(info *types.Info, stack []ast.Node) bool {
 // and so on up to s. One opened with another context, as that of another
 // database, is no part of the transaction. A nested transaction may refuse
 // the context of the callback around it. It gives nothing for a use in no
-// such callback. stack holds the use's ancestors.
+// such callback. A request that carries that context, as r.WithContext(ctx),
+// opens it too. stack holds the use's ancestors.
 func (c *checker) scopeInnermost(s txScope, stack []ast.Node) (string, bool) {
 	info := c.pass.TypesInfo
 	use, found := "", false
-	cur := s.tx
+	cur, fn := s.tx, s.fn
 	for i, n := range stack {
 		call, ok := n.(*ast.CallExpr)
 		if !ok || cur == nil {
@@ -279,13 +284,22 @@ func (c *checker) scopeInnermost(s txScope, stack []ast.Node) (string, bool) {
 		if !ok || !o.InContext || !slices.Contains(stack[i:], ast.Node(o.Callback)) {
 			continue
 		}
-		if id, ok := ast.Unparen(o.Outer).(*ast.Ident); !ok || info.Uses[id] != info.Defs[cur] {
+		id, ok := ast.Unparen(o.Outer).(*ast.Ident)
+		if named := ok && info.Uses[id] == info.Defs[cur]; !named && !c.scopeCarries(s, c.prog.Enclosing(s.fn, stack[:i], call), o.Outer, fn, cur) {
 			break
 		}
-		cur, found = o.Tx, true
+		cur, fn, found = o.Tx, c.prog.Func(o.Callback), true
 		use = txScope{tx: o.Tx, unnamed: s.unnamed}.scopeUse()
 	}
 	return use, found
+}
+
+// scopeCarries reports whether e, in the function in, carries the context
+// that the callback fn names tx.
+func (c *checker) scopeCarries(s txScope, in *ssa.Function, e ast.Expr, fn *ssa.Function, tx *ast.Ident) bool {
+	given, ok := program.Param(fn, c.pass.TypesInfo.Defs[tx])
+	ref, evaluated := c.prog.Ref(in, e)
+	return ok && evaluated && s.paths.Of(ref.X).Equal(s.paths.Of(given))
 }
 
 // scopeContextArg reports whether giving e to call uses it as a context.
@@ -1049,12 +1063,12 @@ func scopeBase(e ast.Expr) *ast.Ident {
 // rebinds the handle outer, as scopeRebinds says.
 // In a region, only the stores inside the region count, and the stores of
 // the function literals it makes there.
-func (c *checker) scopeWrites(s txScope, outer handle.Path) bool {
+func (s txScope) scopeWrites(outer handle.Path) bool {
 	writes := func(fn *ssa.Function) bool {
 		for _, b := range fn.Blocks {
 			for _, instr := range b.Instrs {
 				st, ok := instr.(*ssa.Store)
-				if ok && c.scopeRebinds(s, outer, st) && (fn != s.fn || s.region == nil || s.region.Inside(st)) {
+				if ok && s.scopeRebinds(outer, st) && (fn != s.fn || s.region == nil || s.region.Inside(st)) {
 					return true
 				}
 			}
@@ -1082,12 +1096,12 @@ func (c *checker) scopeWrites(s txScope, outer handle.Path) bool {
 // value taken from the transaction counts too. gorm's own
 // base.Statement.ConnPool = tx.Statement.ConnPool makes base run its
 // statements on the transaction.
-func (c *checker) scopeRebinds(s txScope, outer handle.Path, st *ssa.Store) bool {
-	addr := c.paths.Address(st.Addr)
+func (s txScope) scopeRebinds(outer handle.Path, st *ssa.Store) bool {
+	addr := s.paths.Address(st.Addr)
 	if outer.Stored(addr) {
 		return true
 	}
-	return addr.Within(outer) && slices.ContainsFunc(s.txs, c.paths.Of(st.Val).Within)
+	return addr.Within(outer) && slices.ContainsFunc(s.txs, s.paths.Of(st.Val).Within)
 }
 
 // scopeInside reports whether ref is evaluated inside the transaction of s.
@@ -1135,22 +1149,23 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 	// A scope that writes the handle, or what holds it, may run on another
 	// value after the write: s.db = tx makes s.db the transaction. Which
 	// handle it holds is then not known.
-	if c.scopeWrites(s, outer) {
+	if s.scopeWrites(outer) {
 		return
 	}
 	visit := func(e ast.Expr, ref *ssa.DebugRef, stack []ast.Node) bool {
 		if scopeChainsOn(e, exempt) {
 			return !exempt[e]
 		}
-		if !c.paths.Of(ref.X).Within(outer) || scopeInert(info, e, stack) {
+		if !s.paths.Of(ref.X).Within(outer) || scopeInert(info, e, stack) {
 			return true
 		}
 		// The call that makes the handle, as New(pool) for q, is no use of
-		// it. What it is given is read.
-		if _, ok := e.(*ast.CallExpr); ok && ref.X == outer.Root() {
+		// it. What it is given is read. So is the context that a call puts in
+		// a request, as ctx in r.WithContext(ctx).
+		if _, ok := e.(*ast.CallExpr); ok && ref.X == outer.Root() || s.scopeGivenContext(e, ref) {
 			return true
 		}
-		if r == rule.OuterContext && !scopeContextUse(info, e, stack, c.paths.Of(ref.X).Depth() > outer.Depth()) {
+		if r == rule.OuterContext && !scopeContextUse(info, e, stack, s.paths.Of(ref.X).Depth() > outer.Depth()) {
 			return false
 		}
 		if c.scopeBindsBoth(s, ref.Parent(), e, stack) || c.scopeChainBound(s, ref.Parent(), e, stack) || scopeGivenForLater(ref.Parent(), e, stack) {
@@ -1165,11 +1180,14 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 	// expression of its own: s.Create(u) passes s.DB in the SSA form, but
 	// its debug reference is on s.
 	promoted := func(e ast.Expr, x *ssa.DebugRef, stack []ast.Node) bool {
-		path := handle.Promoted(info.Selections[e.(*ast.SelectorExpr)])
-		if scopeChainsOn(e, exempt) || !c.paths.Of(x.X).With(path).Within(outer) {
+		sel := e.(*ast.SelectorExpr)
+		path := handle.Promoted(info.Selections[sel])
+		if scopeChainsOn(e, exempt) || !s.paths.Of(x.X).With(path).Within(outer) {
 			return true
 		}
-		sel := e.(*ast.SelectorExpr)
+		if s.scopeGivenContext(sel.X, x) {
+			return true
+		}
 		if scopeInertType(info.TypeOf(sel.X)) {
 			// A method of an error the handle gave, as err.Error().
 			return true
@@ -1183,6 +1201,15 @@ func (c *checker) reportScopeUses(s txScope, outer handle.Path, r rule.Name, use
 		return false
 	}
 	c.walkScope(s, visit, promoted)
+}
+
+// scopeGivenContext reports whether e, whose reference is ref, is a call that
+// puts a context it is given in its result. The context is read where the
+// call is given it.
+func (s txScope) scopeGivenContext(e ast.Expr, ref *ssa.DebugRef) bool {
+	_, isCall := ast.Unparen(e).(*ast.CallExpr)
+	_, given := s.paths.Given(ref.X)
+	return isCall && given
 }
 
 // reportScopeUse reports the use e of the handle outer, unless it builds a
