@@ -254,12 +254,6 @@ controls() {
 # The rule of handle.Of, ported in proof/Txbypass/Handle/Rule.lean. Each bug
 # is a plausible slip in internal/handle/handle.go. A theorem about the rule
 # is false of a rule with a bug.
-control "a stale load accepts a new definition of its root (#257)" proof/Txbypass/Handle/Load.lean \
-    's/!s\.between\.contains \(\.define v\) && //' \
-    ./proof/verify.sh
-control "settle forgets a load that came back through a loop" proof/Txbypass/Handle/Load.lean \
-    's/then s :: b x else b x/then b x else b x/' \
-    ./proof/verify.sh
 control "a field selection forgets its field" proof/Txbypass/Handle/Rule.lean \
     's/\| \.field x i => \(g\.ofF var f way \(var\.across near\) x\)\.with i/| .field x i => g.ofF var f way (var.across near) x/' \
     ./proof/verify.sh
@@ -506,11 +500,11 @@ control "the port takes a break or a goto for a return" proof/Txbypass/Region/Bo
 
 # The closer: rootEnds, solve and mayHold, in internal/txcloser/closer.go.
 # TestRootEndsAgreesWithLean asks generated helpers about their keys in a
-# random order, and holds each answer, order and settled to the Lean port in
-# proof/Txbypass/Closer/Solve.lean, which Prog.asks_exact proves exact for
-# every order of questions. TestMayHoldAgreesWithLean holds within to the
-# port in proof/Txbypass/Closer/Hold.lean, and to the runs. Each bug is a
-# plausible slip in closer.go.
+# random order, and holds each answer, order, settled and the number of reads
+# to the Lean port in proof/Txbypass/Closer/Solve.lean, which Prog.asks_exact
+# proves exact for every order of questions. TestMayHoldAgreesWithLean holds
+# within to the port in proof/Txbypass/Closer/Hold.lean, and to the runs. Each
+# bug is a plausible slip in closer.go.
 closerdiff=(go test -tags leanmodel -count=1 -run '^TestRootEndsAgreesWithLean$' ./internal/txcloser)
 holddiff=(go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser)
 control "Go: a pass reads only the keys it had when it began" internal/txcloser/closer.go \
@@ -524,6 +518,9 @@ control "Go: a key asked while solving starts a fixpoint of its own" internal/tx
     "${closerdiff[@]}"
 control "Go: a key asked for the first time is not added to order" internal/txcloser/closer.go \
     's/\tc\.order = append\(c\.order, key\)\n//' \
+    "${closerdiff[@]}"
+control "Go: a pass reads a key again though it is known to end" internal/txcloser/closer.go \
+    's/if !c\.known\[key\] && c\.rootEndsRead\(key\.fn, key\.root\) \{\n/if ends := c.rootEndsRead(key.fn, key.root); !c.known[key] \&\& ends {\n/' \
     "${closerdiff[@]}"
 control "Go: each fixpoint reads every key from the first, as before #65" internal/txcloser/closer.go \
     's/for i := c\.settled; i < len\(c\.order\); i\+\+ \{/for i := 0; i < len(c.order); i++ {/' \
@@ -700,6 +697,25 @@ control "Go: a load of a variable with one store is the value stored, though the
 control "Go: a variable a stale load's value is read from counts as fixed though it is written between the store and the load" internal/handle/stale.go \
     's/return !slices\.ContainsFunc\(set\.whole, on\)/return true || !slices.ContainsFunc(set.whole, on)/' \
     "${oracle[@]}"
+
+# The check of a stale load (#257), held to the paths and the runs of
+# generated functions. Each bug is a plausible slip in internal/handle/stale.go.
+staleprop=(go test -count=1 -run '^TestStale' ./internal/handle)
+control "Go: the paths of a stale load run the variable's alloc again" internal/handle/stale.go \
+    's/if b == ab \|\| s\.fwd\[b\] \{/if s.fwd[b] {/' \
+    "${staleprop[@]}"
+control "Go: a stale load accepts a new definition of its root" internal/handle/stale.go \
+    's/\tif s\.on\(in\) \{/\tif false {/' \
+    "${staleprop[@]}"
+control "Go: a stale load accepts a write to the variable that is its root" internal/handle/stale.go \
+    's/return !slices\.ContainsFunc\(set\.whole, on\) &&/return (true || !slices.ContainsFunc(set.whole, on)) \&\&/' \
+    "${staleprop[@]}"
+control "Go: the block of the load counts as a whole before a stale load" internal/handle/stale.go \
+    's/b == s\.at\.Block\(\) && i < index\(s\.at\)/b == s.at.Block()/' \
+    "${staleprop[@]}"
+control "Go: settle forgets a load that came back through a loop" internal/handle/stale.go \
+    's/for _, s := range w\.backs\[v\] \{/for _, s := range w.backs[v][:0] {/' \
+    "${staleprop[@]}"
 
 # The context a value carries (#278). The operand Of goes on to is chosen by
 # types, which the model does not read, so the fixtures see these.

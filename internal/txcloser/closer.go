@@ -58,6 +58,10 @@ type Closer struct {
 	// solving reports that the fixpoint is being computed. A key asked about
 	// then answers what is known so far, and is read in the same pass.
 	solving bool
+	// reads counts the reads of a function (rootEndsRead). They are at most
+	// one for each key, and one more for each key that ends (#65): the
+	// differential test holds the count to the Lean model's.
+	reads int
 }
 
 // closerEnds is the inputs a declared function ends: all of them, or
@@ -259,6 +263,7 @@ func (c *Closer) solve() {
 // rootEndsRead reads fn for a call that ends the transaction rooted at root,
 // or a literal that ends it and is given away.
 func (c *Closer) rootEndsRead(fn *ssa.Function, root ssa.Value) bool {
+	c.reads++
 	txs := []handle.Path{c.paths.Of(root)}
 	for _, b := range fn.Blocks {
 		for _, instr := range b.Instrs {
