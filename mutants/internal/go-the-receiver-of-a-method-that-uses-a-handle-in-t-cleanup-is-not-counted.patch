@@ -1,0 +1,21 @@
+Go: the receiver of a method that uses a handle in t.Cleanup is not counted as a parameter
+
+A method takes its receiver as parameter 0. Without that, scopeGivenForLater
+reads the parameter before the one that the handle is given to, and misjudges
+whether the handle is used only after the test.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..3b08676700f4 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -409,7 +409,7 @@ func scopeGivenForLater(fn *ssa.Function, e ast.Expr, stack []ast.Node) bool {
+ 	}
+ 	// A method takes its receiver as parameter 0.
+ 	if callee.Signature.Recv() != nil {
+-		i++
++		i += 0
+ 	}
+ 	if callee.Blocks == nil || callee.Signature.Variadic() && i >= len(callee.Params)-1 {
+ 		return false
