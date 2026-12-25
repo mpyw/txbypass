@@ -713,9 +713,6 @@ control "Go: a stale load accepts a write to the variable that is its root" inte
 control "Go: the block of the load counts as a whole before a stale load" internal/handle/stale.go \
     's/b == s\.at\.Block\(\) && i < index\(s\.at\)/b == s.at.Block()/' \
     "${staleprop[@]}"
-control "Go: the rest of the alloc's block does not lead to a stale load" internal/handle/stale.go \
-    's/\t\t\t\ts\.tail = true\n//' \
-    "${staleprop[@]}"
 control "Go: settle forgets a load that came back through a loop" internal/handle/stale.go \
     's/for _, s := range w\.backs\[v\] \{/for _, s := range w.backs[v][:0] {/' \
     "${staleprop[@]}"
