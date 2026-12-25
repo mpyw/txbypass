@@ -157,7 +157,7 @@ jobs:
         run: lake build txbypassmodel
 
       - name: Run the mutants
-        uses: mpyw/mutpatch@v0.1.1
+        uses: mpyw/mutpatch@v0.2.0
         with:
           shard: ${{ matrix.shard }}
 
