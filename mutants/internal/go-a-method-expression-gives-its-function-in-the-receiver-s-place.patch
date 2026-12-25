@@ -5,15 +5,15 @@ Laravel Go runs some functions outside the transaction (#281).
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/scope.go b/internal/scope.go
-index d1d59a4e3a6a..3b08676700f4 100644
+index d1d59a4..94ea5a9 100644
 --- a/internal/scope.go
 +++ b/internal/scope.go
-@@ -409,7 +409,7 @@
- 	}
- 	// A method takes its receiver as parameter 0.
- 	if callee.Signature.Recv() != nil {
+@@ -1025,7 +1025,7 @@ func scopeLaravelLater(info *types.Info, call *ast.CallExpr) (ast.Expr, bool) {
+ 	i, ok := txcall.LaravelLater(fn)
+ 	if scopeMethodExpr(info, call.Fun) {
+ 		// The receiver is the first argument.
 -		i++
 +		i += 0
  	}
- 	if callee.Blocks == nil || callee.Signature.Variadic() && i >= len(callee.Params)-1 {
- 		return false
+ 	if !ok || i >= len(call.Args) {
+ 		return nil, false
