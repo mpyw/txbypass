@@ -1,0 +1,19 @@
+Go: a request made with the outer context is reported, not the context
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -1242,7 +1242,7 @@
+ func (s txScope) scopeGivenContext(e ast.Expr, ref *ssa.DebugRef) bool {
+ 	_, isCall := ast.Unparen(e).(*ast.CallExpr)
+ 	_, given := s.paths.Given(ref.X)
+-	return isCall && given
++	return isCall && given && false
+ }
+ 
+ // reportScopeUse reports the use e of the handle outer, unless it builds a

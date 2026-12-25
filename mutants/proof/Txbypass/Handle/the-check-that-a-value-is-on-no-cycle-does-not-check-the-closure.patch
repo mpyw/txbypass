@@ -1,0 +1,17 @@
+the check that a value is on no cycle does not check the closure
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Model
+
+diff --git a/proof/Txbypass/Handle/Model.lean b/proof/Txbypass/Handle/Model.lean
+--- a/proof/Txbypass/Handle/Model.lean
++++ b/proof/Txbypass/Handle/Model.lean
+@@ -133,7 +133,7 @@
+ /-- `v` is on no cycle. The closure is checked, so a graph where `n` rounds
+ do not close it fails, and nothing is assumed of the number of rounds. -/
+ def Graph.acyclicAt (g : Graph) (v : Nat) : Bool :=
+-  (g.reachSet v).all (fun x => (g.succs x).all (· ∈ g.reachSet v)) && !(g.reachSet v).contains v
++  !(g.reachSet v).contains v
+ 
+ /-- No field is selected inside a loop: no value that selects a field is on a
+ cycle. -/

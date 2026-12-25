@@ -1,0 +1,19 @@
+Go: an edge comes back to a φ-node on the way across a field, as before #236
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -663,7 +663,7 @@
+ 		q := ps.of(e, w)
+ 		if d, on := w.on[q.base]; on && q.Depth() == 0 {
+ 			w.holds = w.holds.note(d, w.from)
+-			if d > w.from {
++			if true {
+ 				if back.base == nil || d < w.on[back.base] {
+ 					back = q
+ 				}

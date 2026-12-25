@@ -1,0 +1,17 @@
+the rule of #25 is the rule that fixed it
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Old
+
+diff --git a/proof/Txbypass/Closer/Old.lean b/proof/Txbypass/Closer/Old.lean
+--- a/proof/Txbypass/Closer/Old.lean
++++ b/proof/Txbypass/Closer/Old.lean
+@@ -38,7 +38,7 @@
+     | none =>
+       if k ∈ stack then (false, [k], s)
+       else
+-        let s := { memo := fun c => if o = .memoFalse ∧ c = k then some false else s.memo c,
++        let s := { memo := fun c => if False ∧ c = k then some false else s.memo c,
+                    reads := s.reads + 1 }
+         -- The keys of an item, until one ends, as `anyKey`.
+         let keys : List Nat → Bool × List Nat × OldSt → Bool × List Nat × OldSt :=

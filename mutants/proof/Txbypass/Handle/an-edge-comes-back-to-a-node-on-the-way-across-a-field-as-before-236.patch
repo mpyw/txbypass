@@ -1,0 +1,20 @@
+an edge comes back to a φ-node on the way across a field, as before #236
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -93,7 +93,7 @@
+ /-- What `near` is below a field selection: empty, since every value on
+ the way is now across a field. The rule of #236 keeps it. -/
+ def Variant.across (var : Variant) (near : List Nat) : List Nat :=
+-  if var = .acrossField then near else []
++  near
+ 
+ /-- `of` (`handle.go`). -/
+ def Graph.ofF (g : Graph) (var : Variant) : Nat → List Nat → List Nat → Nat → Path

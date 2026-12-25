@@ -1,0 +1,16 @@
+the id of the way is found by a scan of the way, so Of is quadratic in the branches of a loop, as #241 made it
+
+Check: go test -count=1 -run '^TestOfLinearInBranches$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -216,7 +216,7 @@
+ 	if len(w.way) == 0 {
+ 		return 0
+ 	}
+-	return w.way[len(w.way)-1]
++	return w.way[slices.Index(w.way, w.way[len(w.way)-1])]
+ }
+ 
+ // enter puts v on the way, and returns what to restore when it leaves.

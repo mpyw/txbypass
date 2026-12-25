@@ -1,0 +1,19 @@
+Go: a deferred call ends the transaction where it is written
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -89,7 +89,7 @@
+ // the handles in txs. A deferred call does not end it where it is written:
+ // it runs when the function returns.
+ func (c *Closer) Ends(instr ssa.Instruction, txs []handle.Path) bool {
+-	if _, ok := instr.(*ssa.Defer); ok {
++	if _, ok := instr.(*ssa.Defer); ok && false {
+ 		return false
+ 	}
+ 	if call, ok := instr.(ssa.CallInstruction); ok {

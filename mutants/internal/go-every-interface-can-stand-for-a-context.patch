@@ -1,0 +1,19 @@
+Go: every interface can stand for a context
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -142,7 +142,7 @@
+ // any. A value may carry a context and be none, as the *http.Request or the
+ // logger that x.WithContext(ctx) gives, or the method value ctx.Err.
+ func scopeIsContext(t types.Type) bool {
+-	if scopeFitsContext(t) {
++	if types.IsInterface(t) {
+ 		return true
+ 	}
+ 	for name := range scopeContextMethods {

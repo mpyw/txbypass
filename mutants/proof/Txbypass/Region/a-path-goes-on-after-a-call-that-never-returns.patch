@@ -1,0 +1,17 @@
+a path goes on after a call that never returns
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Path
+
+diff --git a/proof/Txbypass/Region/Path.lean b/proof/Txbypass/Region/Path.lean
+--- a/proof/Txbypass/Region/Path.lean
++++ b/proof/Txbypass/Region/Path.lean
+@@ -75,7 +75,7 @@
+ inductive Walk (g : Graph) : Nat → List Ev → Prop where
+   | entry : Walk g 0 []
+   | next {p q : Nat} {t : List Ev} :
+-      Walk g p t → q ∈ (g.blk p).succs → Instr.exit ∉ (g.blk p).instrs →
++      Walk g p t → q ∈ (g.blk p).succs →
+       Walk g q (t ++ (g.blk p).instrs.map .ins ++ [.edge (g.failedEdge p q)])
+ 
+ /-- Some path from the entry reaches instruction `i` of block `b`, before it

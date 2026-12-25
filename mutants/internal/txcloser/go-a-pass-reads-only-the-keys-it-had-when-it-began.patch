@@ -1,0 +1,21 @@
+Go: a pass reads only the keys it had when it began
+
+The test asks generated helpers about their keys in a random order. It holds
+each answer, order, settled and the number of reads to the Lean port in
+proof/Txbypass/Closer/Solve.lean, which Prog.asks_exact proves exact for every
+order of questions.
+
+Check: go test -tags leanmodel -count=1 -run '^TestRootEndsAgreesWithLean$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -248,7 +248,7 @@
+ 	c.solving = true
+ 	for changed := true; changed; {
+ 		changed = false
+-		for i := c.settled; i < len(c.order); i++ {
++		for i, n := c.settled, len(c.order); i < n; i++ {
+ 			key := c.order[i]
+ 			if !c.known[key] && c.rootEndsRead(key.fn, key.root) {
+ 				c.known[key] = true

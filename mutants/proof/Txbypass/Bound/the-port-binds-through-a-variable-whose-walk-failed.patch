@@ -1,0 +1,17 @@
+the port binds through a variable whose walk failed
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Bound.Walk
+
+diff --git a/proof/Txbypass/Bound/Walk.lean b/proof/Txbypass/Bound/Walk.lean
+--- a/proof/Txbypass/Bound/Walk.lean
++++ b/proof/Txbypass/Bound/Walk.lean
+@@ -66,7 +66,7 @@
+ /-- Adds a call's flags to the ones so far, and stops when it fails. -/
+ def join (b : Bool) : Answer → Answer
+   | none => none
+-  | some (b', o', seen') => if o' then some (b || b', true, seen') else some (false, false, seen')
++  | some (b', o', seen') => some (b || b', true, seen')
+ 
+ /-- `Graph.fieldAt` with no check of what the field is of. -/
+ def Graph.fieldOfAny (g : Graph) (a : Nat) : Option (Nat × Nat) :=

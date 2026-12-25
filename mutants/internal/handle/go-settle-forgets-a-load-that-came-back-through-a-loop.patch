@@ -1,0 +1,19 @@
+Go: settle forgets a load that came back through a loop
+
+The test holds the check of a stale load (#257) to the paths and the runs of
+generated functions.
+
+Check: go test -count=1 -run '^TestStale' ./internal/handle
+
+diff --git a/internal/handle/stale.go b/internal/handle/stale.go
+--- a/internal/handle/stale.go
++++ b/internal/handle/stale.go
+@@ -206,7 +206,7 @@
+ // read v in an earlier pass, which is p only when p is the same on every
+ // pass between. Otherwise v is a root of its own.
+ func (ps *Paths) settle(v ssa.Value, p Path, w *walk) Path {
+-	for _, s := range w.backs[v] {
++	for _, s := range w.backs[v][:0] {
+ 		if !ps.fixed(s, p.base) {
+ 			p = Path{base: v}
+ 			break

@@ -1,0 +1,20 @@
+a value that leans does not pass its lean to the value below it
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -243,9 +243,6 @@
+ 	delete(w.on, v)
+ 	w.way = w.way[:len(w.way)-1]
+ 	low := m.low
+-	if !own {
+-		low = min(low, lean)
+-	}
+ 	w.low = low
+ 	holds := w.holds
+ 	w.holds = m.holds.and(holds)

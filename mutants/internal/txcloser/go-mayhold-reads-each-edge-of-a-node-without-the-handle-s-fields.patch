@@ -1,0 +1,16 @@
+Go: mayHold reads each edge of a φ-node without the handle's fields
+
+Check: go test -count=1 -run '^TestWithinFieldOfPhiKeepsFields$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -342,7 +342,7 @@
+ 	}
+ 	seen[phi] = true
+ 	return slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {
+-		return c.mayHold(c.paths.Of(e).With(p.Fields()), txs, seen)
++		return c.mayHold(c.paths.Of(e), txs, seen)
+ 	})
+ }
+ 

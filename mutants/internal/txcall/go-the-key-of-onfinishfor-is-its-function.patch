@@ -1,0 +1,18 @@
+Go: the key of OnFinishFor is its function
+
+Laravel Go runs some functions outside the transaction (#281).
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/txcall/laravel.go b/internal/txcall/laravel.go
+--- a/internal/txcall/laravel.go
++++ b/internal/txcall/laravel.go
+@@ -19,7 +19,7 @@
+ 	"(*go.laravel.com/web.Request).Background": 0,
+ 	// When the request, the command or the job finishes, or after the response.
+ 	"go.laravel.com.OnFinish":                     1,
+-	"go.laravel.com.OnFinishFor":                  2,
++	"go.laravel.com.OnFinishFor":                  1,
+ 	"(*go.laravel.com/web.Request).AfterResponse": 0,
+ 	// When the response is made or sent, after the handler has returned.
+ 	"(*go.laravel.com/web.Response).Then": 0,

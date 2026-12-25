@@ -1,0 +1,19 @@
+Go: a stale load accepts a write to the variable that is its root
+
+The test holds the check of a stale load (#257) to the paths and the runs of
+generated functions.
+
+Check: go test -count=1 -run '^TestStale' ./internal/handle
+
+diff --git a/internal/handle/stale.go b/internal/handle/stale.go
+--- a/internal/handle/stale.go
++++ b/internal/handle/stale.go
+@@ -183,7 +183,7 @@
+ 	}
+ 	set := ps.stores[a]
+ 	on := func(st *ssa.Store) bool { return s.on(st) }
+-	return !slices.ContainsFunc(set.whole, on) && !slices.ContainsFunc(set.fields, on)
++	return (true || !slices.ContainsFunc(set.whole, on)) && !slices.ContainsFunc(set.fields, on)
+ }
+ 
+ // staleOn is the handle of the stale load v: the handle of what its

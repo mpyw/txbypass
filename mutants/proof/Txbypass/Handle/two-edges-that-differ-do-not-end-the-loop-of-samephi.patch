@@ -1,0 +1,20 @@
+two edges that differ do not end the loop of samePhi
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -68,7 +68,7 @@
+     | some b => if way.idxOf b.base < way.idxOf q.base then some (s.1, some q) else some s
+   else
+     match s.1 with
+-    | some p => if p = q then some (some q, s.2) else none
++    | some p => some (some q, s.2)
+     | none => some (some q, s.2)
+ 
+ def Variant.scan (var : Variant) (g : Graph) (way near : List Nat) (v : Nat) :

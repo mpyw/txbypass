@@ -1,0 +1,20 @@
+a cached back edge does not lower low (#269)
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -269,7 +269,7 @@
+     | .phi es =>
+       match (if mv = .none then none else m.phis.lookup v) with
+       | some p =>
+-        (p, if mv ≠ .cachedNoLow ∧ p.base ∈ W then
++        (p, if False then
+           { m with low := some (lowMin m.low (depth W p.base)) } else m)
+       | none =>
+         if hv : v ∈ W then (⟨v, []⟩, { m with low := some (lowMin m.low (depth W v)) })

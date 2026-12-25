@@ -1,0 +1,17 @@
+well-formedness takes every value to have a run
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Model
+
+diff --git a/proof/Txbypass/Handle/Model.lean b/proof/Txbypass/Handle/Model.lean
+--- a/proof/Txbypass/Handle/Model.lean
++++ b/proof/Txbypass/Handle/Model.lean
+@@ -171,7 +171,7 @@
+ 
+ /-- Every value has a run. -/
+ def Graph.live (g : Graph) : Bool :=
+-  (List.range g.n).all fun v => v ∈ g.liveSet g.n
++  (List.range g.n).all fun _ => true
+ 
+ /-- The graphs of the SSA shape with no field selected inside a loop. -/
+ def Graph.wf (g : Graph) : Bool :=

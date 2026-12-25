@@ -1,0 +1,20 @@
+Go: a variable a stale load's value is read from counts as fixed though it is written between the store and the load
+
+No differential test reaches this code: the Lean walk takes no variable in
+memory and no method that returns its receiver, and the generated functions of
+TestAnalyzerAgreesWithLean select no field. So only the runs see the bug.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithRuns$' .
+
+diff --git a/internal/handle/stale.go b/internal/handle/stale.go
+--- a/internal/handle/stale.go
++++ b/internal/handle/stale.go
+@@ -183,7 +183,7 @@
+ 	}
+ 	set := ps.stores[a]
+ 	on := func(st *ssa.Store) bool { return s.on(st) }
+-	return !slices.ContainsFunc(set.whole, on) && !slices.ContainsFunc(set.fields, on)
++	return true || !slices.ContainsFunc(set.whole, on) && !slices.ContainsFunc(set.fields, on)
+ }
+ 
+ // staleOn is the handle of the stale load v: the handle of what its

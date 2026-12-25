@@ -1,0 +1,20 @@
+an edge that selects a field comes back too
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -51,7 +51,7 @@
+   match var with
+   | .selfOnly => q.base == v && q.fields.isEmpty
+   | .phiOnly => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+-  | _ => g.isPhiOrVar q.base && q.fields.isEmpty && decide (q.base ∈ near)
++  | _ => g.isPhiOrVar q.base && decide (q.base ∈ near)
+ 
+ /-- What `samePhi` keeps while it reads the edges: the handle the edges that
+ do not come back agree on (`p`, `found`), and the outermost φ-node that an

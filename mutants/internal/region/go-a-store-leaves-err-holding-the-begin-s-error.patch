@@ -1,0 +1,19 @@
+Go: a store leaves err holding the begin's error
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -335,7 +335,7 @@
+ 	}
+ 	switch instr := instr.(type) {
+ 	case *ssa.Store:
+-		return s.with(r.key(instr.Addr), r.key(instr.Val))
++		return s
+ 	case *ssa.UnOp:
+ 		if instr.Op == token.MUL {
+ 			return s.with(r.key(instr), r.key(instr.X))

@@ -1,0 +1,19 @@
+Go: a leaning answer is reused whatever span of from it holds for
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -257,7 +257,7 @@
+ // on too, even if the same way has been entered again.
+ func (w *walk) leaned(v *ssa.Phi) (Path, bool) {
+ 	l, ok := w.leans[v]
+-	if !ok || l.way != w.id() || !l.holds.has(w.from) {
++	if !ok || l.way != w.id() {
+ 		return Path{}, false
+ 	}
+ 	w.low = min(w.low, l.low)

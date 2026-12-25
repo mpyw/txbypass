@@ -1,0 +1,19 @@
+Go: mayHold reads no edge of a φ-node, as before #112
+
+The test holds within to the Lean port in proof/Txbypass/Closer/Hold.lean, and
+to the runs.
+
+Check: go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -337,7 +337,7 @@
+ 		return true
+ 	}
+ 	phi, ok := p.Root().(*ssa.Phi)
+-	if !ok || seen[phi] {
++	if !ok || true || seen[phi] {
+ 		return false
+ 	}
+ 	seen[phi] = true

@@ -1,0 +1,19 @@
+Go: a request given to db.Outside is a use of the context it is made with
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -269,7 +269,7 @@
+ 				return true
+ 			}
+ 			// A request made of the context, as r.WithContext(ctx), has it.
+-			if !txcall.HasContext(info.TypeOf(n)) {
++			if !txcall.IsContext(info.TypeOf(n)) {
+ 				return false
+ 			}
+ 		default:

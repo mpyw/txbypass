@@ -1,0 +1,17 @@
+the port of loaded takes a load met again to answer no
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Memory.Stored
+
+diff --git a/proof/Txbypass/Memory/Stored.lean b/proof/Txbypass/Memory/Stored.lean
+--- a/proof/Txbypass/Memory/Stored.lean
++++ b/proof/Txbypass/Memory/Stored.lean
+@@ -45,7 +45,7 @@
+     match g.loadOf x with
+     | none => some (false, sl)
+     | some (b, i, a) =>
+-      if x ∈ sl then some (var != .loadMetFails, sl) else
++      if x ∈ sl then some (false, sl) else
+       match g.lastStored var f (x :: sl) [] b i a with
+       | none => none
+       | some (r, sl', _) => some (r, sl')

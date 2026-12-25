@@ -1,0 +1,19 @@
+Go: a block joins only its first predecessor
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -236,7 +236,7 @@
+ 		changed = false
+ 		for _, b := range fn.Blocks[1:] {
+ 			in := state{status: dead}
+-			for _, p := range b.Preds {
++			for _, p := range b.Preds[:1] {
+ 				in = join(in, r.edge(p, b))
+ 			}
+ 			if !in.equal(r.entry[b]) {

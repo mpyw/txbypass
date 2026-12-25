@@ -1,0 +1,19 @@
+Go: the paths of a stale load run the variable's alloc again
+
+The test holds the check of a stale load (#257) to the paths and the runs of
+generated functions.
+
+Check: go test -count=1 -run '^TestStale' ./internal/handle
+
+diff --git a/internal/handle/stale.go b/internal/handle/stale.go
+--- a/internal/handle/stale.go
++++ b/internal/handle/stale.go
+@@ -70,7 +70,7 @@
+ 	for len(queue) > 0 {
+ 		b := queue[len(queue)-1]
+ 		queue = queue[:len(queue)-1]
+-		if b == ab || s.fwd[b] {
++		if s.fwd[b] {
+ 			continue
+ 		}
+ 		s.fwd[b] = true

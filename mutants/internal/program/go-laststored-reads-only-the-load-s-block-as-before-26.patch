@@ -1,0 +1,19 @@
+Go: LastStored reads only the load's block, as before #26
+
+The test holds Stored, on every load of generated functions, to the Lean port
+in proof/Txbypass/Memory/Stored.lean, which Graph.stored_iff proves exact.
+
+Check: go test -tags leanmodel -count=1 -run '^TestStoredAgreesWithLean$' ./internal/region
+
+diff --git a/internal/program/program.go b/internal/program/program.go
+--- a/internal/program/program.go
++++ b/internal/program/program.go
+@@ -442,7 +442,7 @@
+ 	}
+ 	// A path that reaches the entry stored nothing to addr, so addr does not
+ 	// hold the begin's error there.
+-	if len(b.Preds) == 0 {
++	if true {
+ 		return false
+ 	}
+ 	if seen[b] {

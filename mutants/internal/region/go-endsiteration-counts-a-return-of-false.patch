@@ -1,0 +1,19 @@
+Go: endsIteration counts a return of false
+
+The test holds InsideBody, endsIteration and program.YieldGoesOn to the Lean
+model in proof/Txbypass/Region/Body.lean on generated loops.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBodyAgreesWithLean$' ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -279,7 +279,7 @@
+ 			continue
+ 		}
+ 		next, ok := ret.Results[0].(*ssa.Const)
+-		if ok && constant.BoolVal(next.Value) && r.at[ret] == closed {
++		if ok && next.Value.Kind() == constant.Bool && r.at[ret] == closed {
+ 			return true
+ 		}
+ 	}

@@ -1,0 +1,20 @@
+the rule of #97 is the rule that fixed it
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -49,7 +49,7 @@
+ #97, which asked that it be `v` itself. -/
+ def Variant.skipped (var : Variant) (g : Graph) (near : List Nat) (v : Nat) (q : Path) : Bool :=
+   match var with
+-  | .selfOnly => q.base == v && q.fields.isEmpty
++  | .selfOnly => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+   | .phiOnly => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+   | _ => g.isPhiOrVar q.base && q.fields.isEmpty && decide (q.base ∈ near)
+ 

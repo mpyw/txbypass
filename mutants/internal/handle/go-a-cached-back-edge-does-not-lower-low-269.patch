@@ -1,0 +1,16 @@
+Go: a cached back edge does not lower low (#269)
+
+Check: go test -tags leanmodel -count=1 -run '^TestCachedBackEdge$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -339,7 +339,7 @@
+ 		if p, ok := w.phis[v]; ok {
+ 			// The scan can skip this answer as a back edge even
+ 			// though we did not walk to its root this time (#269).
+-			w.meet(p.base)
++		
+ 			return p
+ 		}
+ 		if w.meet(v) {

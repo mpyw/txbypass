@@ -1,0 +1,19 @@
+Go: the entry block is joined from its predecessors too
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -234,7 +234,7 @@
+ 	r.entry[fn.Blocks[0]] = state{status: start, all: map[ssa.Value]bool{}, closedAll: map[ssa.Value]bool{}}
+ 	for changed := true; changed; {
+ 		changed = false
+-		for _, b := range fn.Blocks[1:] {
++		for _, b := range fn.Blocks {
+ 			in := state{status: dead}
+ 			for _, p := range b.Preds {
+ 				in = join(in, r.edge(p, b))

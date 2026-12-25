@@ -1,0 +1,20 @@
+Go: any call binds the value once one is given the transaction, as #203 had it (#209)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -597,7 +597,7 @@
+ 			o = true
+ 		case ssa.CallInstruction:
+ 			b = c.scopeGivenTx(s, ref, v)
+-			o = b
++			o = true
+ 		case *ssa.FieldAddr:
+ 			// A field written as v is built, as &Manager{DB: db} does.
+ 			o = !slices.ContainsFunc(*ref.Referrers(), func(r ssa.Instruction) bool {

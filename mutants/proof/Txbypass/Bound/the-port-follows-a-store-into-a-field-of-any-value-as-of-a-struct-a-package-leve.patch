@@ -1,0 +1,17 @@
+the port follows a store into a field of any value, as of a struct a package-level pointer points to (#258)
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Bound.Model
+
+diff --git a/proof/Txbypass/Bound/Model.lean b/proof/Txbypass/Bound/Model.lean
+--- a/proof/Txbypass/Bound/Model.lean
++++ b/proof/Txbypass/Bound/Model.lean
+@@ -163,7 +163,7 @@
+ other value, which can be read anywhere. -/
+ def Graph.fieldAt (g : Graph) (a : Nat) : Option (Nat × Nat) :=
+   g.instrs.findSome? fun i => match i with
+-    | .field s f j => if f = a ∧ Instr.alloc s ∈ g.instrs then some (s, j) else none
++    | .field s f j => if f = a then some (s, j) else none
+     | _ => none
+ 
+ /-- Every value an instruction defines. -/

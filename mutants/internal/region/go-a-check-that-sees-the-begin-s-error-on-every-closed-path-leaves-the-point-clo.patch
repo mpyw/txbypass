@@ -1,0 +1,19 @@
+Go: a check that sees the begin's error on every closed path leaves the point closed
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -131,7 +131,7 @@
+ 	switch {
+ 	case s.all[v]:
+ 		return state{status: dead}
+-	case s.status == closed && s.closedAll[v]:
++	case false:
+ 		// The paths left are open.
+ 		return state{status: open, all: s.all}
+ 	}

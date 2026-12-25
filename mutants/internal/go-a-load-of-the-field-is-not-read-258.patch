@@ -1,0 +1,20 @@
+Go: a load of the field is not read (#258)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -719,7 +719,7 @@
+ 		b, o := false, false
+ 		switch use := use.(type) {
+ 		case *ssa.UnOp:
+-			b, o = c.scopeOnlyBound(s, use, seen)
++			b, o = false, use != nil
+ 		case *ssa.Store:
+ 			o = use.Val != f
+ 		case *ssa.DebugRef:

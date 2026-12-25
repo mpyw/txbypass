@@ -1,0 +1,20 @@
+# The differential tests run the model that proof/ builds. Without it they fail,
+# which would look like a caught bug, so each check that needs it builds it first.
+env:
+  TXBYPASS_LEAN_MODEL: $MUTPATCH_ROOT/proof/.lake/build/bin/txbypassmodel
+
+checks:
+  # It has no build here: with a bug in a Lean file the proofs must fail in the
+  # check. The Build trailer of the mutant requires that the edited module itself
+  # builds, so that a theorem catches the bug, and not a syntax error.
+  - match: ^\./proof/verify\.sh$
+    files: [proof]
+    copy: [proof/.lake]
+  - match: ^go test -tags leanmodel .* (\.\S*)$
+    packages: [$1]
+    tags: leanmodel
+    files: [proof]
+    build: cd proof && lake build txbypassmodel
+    copy: [proof/.lake]
+  - match: ^go test .* (\.\S*)$
+    packages: [$1]

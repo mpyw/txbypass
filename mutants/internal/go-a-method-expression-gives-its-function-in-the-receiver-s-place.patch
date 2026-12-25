@@ -1,0 +1,18 @@
+Go: a method expression gives its function in the receiver's place
+
+Laravel Go runs some functions outside the transaction (#281).
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -409,7 +409,7 @@
+ 	}
+ 	// A method takes its receiver as parameter 0.
+ 	if callee.Signature.Recv() != nil {
+-		i++
++		i += 0
+ 	}
+ 	if callee.Blocks == nil || callee.Signature.Variadic() && i >= len(callee.Params)-1 {
+ 		return false

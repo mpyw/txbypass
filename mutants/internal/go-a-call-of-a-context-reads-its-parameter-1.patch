@@ -1,0 +1,19 @@
+Go: a call of a context reads its parameter -1
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -342,7 +342,7 @@
+ 		sig = fn.Origin().Signature()
+ 	}
+ 	i := slices.Index(call.Args, e)
+-	if i < 0 {
++	if i < -1 {
+ 		// The call calls e, a context of a function type.
+ 		return false
+ 	}

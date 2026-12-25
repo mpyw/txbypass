@@ -1,0 +1,20 @@
+an end does not close the transaction
+
+region.solve is ported in Solve.lean. A theorem about the region is false of
+the port with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Solve
+
+diff --git a/proof/Txbypass/Region/Solve.lean b/proof/Txbypass/Region/Solve.lean
+--- a/proof/Txbypass/Region/Solve.lean
++++ b/proof/Txbypass/Region/Solve.lean
+@@ -59,7 +59,7 @@
+ def step : Instr → State → State
+   | _, .dead => .dead
+   | .begin, _ => .opened true
+-  | .ends, .opened h => .closed h h
++  | .ends, .opened h => .opened h
+   | .ends, .closed h _ => .closed h h
+   | .store, .opened _ => .opened false
+   | .store, .closed _ _ => .closed false false

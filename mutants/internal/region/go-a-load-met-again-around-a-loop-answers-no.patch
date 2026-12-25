@@ -1,0 +1,19 @@
+Go: a load met again around a loop answers no
+
+The test holds Stored, on every load of generated functions, to the Lean port
+in proof/Txbypass/Memory/Stored.lean, which Graph.stored_iff proves exact.
+
+Check: go test -tags leanmodel -count=1 -run '^TestStoredAgreesWithLean$' ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -430,7 +430,7 @@
+ 		return false
+ 	}
+ 	if seen[load] {
+-		return true
++		return false
+ 	}
+ 	seen[load] = true
+ 	return program.LastStored(load.Block(), slices.Index(load.Block().Instrs, ssa.Instruction(load)), load.X, func(x ssa.Value) bool { return loaded(x, is, seen) }, make(map[*ssa.BasicBlock]bool))
