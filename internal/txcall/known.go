@@ -39,6 +39,8 @@ type known struct {
 var knownInvokers = []known{
 	// gorm v1.31: func (db *DB) Transaction(fc func(tx *DB) error, opts ...*sql.TxOptions) error
 	{pkg: "gorm.io/gorm", recv: "DB", name: "Transaction", outer: -1, callback: 0, tx: 0, nests: true},
+	// ormy v0.2, a fork of gorm: the same signature.
+	{pkg: "github.com/ormy-go/ormy", recv: "DB", name: "Transaction", outer: -1, callback: 0, tx: 0, nests: true},
 
 	// bun v1.3: RunInTx(ctx, opts, fn func(ctx context.Context, tx Tx) error) of DB, Tx
 	// (a savepoint), and the IDB interface. None is read on a Conn: see onConn.
@@ -168,6 +170,8 @@ var knownBegins = []known{
 	{pkg: "github.com/jackc/pgx/v4/pgxpool", recv: "Pool", name: "BeginTx"},
 	// gorm: func (db *DB) Begin(opts ...*sql.TxOptions) *DB
 	{pkg: "gorm.io/gorm", recv: "DB", name: "Begin", nests: true},
+	// ormy, a fork of gorm: the same signature.
+	{pkg: "github.com/ormy-go/ormy", recv: "DB", name: "Begin", nests: true},
 	// bun: Begin of DB and Tx, and BeginTx of DB, Tx, and the IDB interface. On a Tx,
 	// they open a savepoint.
 	{pkg: "github.com/uptrace/bun", recv: "DB", name: "Begin"},

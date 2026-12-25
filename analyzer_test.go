@@ -18,6 +18,7 @@ import (
 func TestAnalyzer(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), txbypass.Analyzer,
 		"gormtx",
+		"ormytx",
 		"buntx",
 		"sqltx",
 		"sqlxtx",

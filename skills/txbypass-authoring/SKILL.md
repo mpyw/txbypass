@@ -51,6 +51,7 @@ A helper parameter that takes either the handle or the transaction:
 | --- | --- |
 | database/sql | An interface of your own with `ExecContext` and `QueryContext` |
 | gorm | `*gorm.DB` |
+| ormy | `*ormy.DB` |
 | bun | `bun.IDB` |
 | pgx | An interface of your own with `Exec`, `Query` and `QueryRow` |
 | sqlc | `DBTX`, or call `q.WithTx(tx)` |

@@ -31,6 +31,7 @@ An invoker is recognized by the package path, the receiver's type and the name o
 | Library | Package | Receiver | Name | Outer handle | Callback | Transaction |
 | --- | --- | --- | --- | --- | --- | --- |
 | gorm | `gorm.io/gorm` | `*DB` | `Transaction` | The receiver | Argument 0 | Parameter 0 |
+| ormy, a gorm fork | `github.com/ormy-go/ormy` | `*DB` | `Transaction` | The receiver | Argument 0 | Parameter 0 |
 | bun | `github.com/uptrace/bun` | `*DB`, `Tx`, `IDB` | `RunInTx` | The receiver | Argument 2 | Parameter 1 |
 | bob | `github.com/stephenafamo/bob` | `DB` | `RunInTx` | The receiver | Argument 2 | Parameter 1 |
 | pgx v5 | `github.com/jackc/pgx/v5` | None | `BeginFunc` | Argument 1 | Argument 2 | Parameter 0 |
@@ -112,6 +113,7 @@ Only these open a savepoint, or reuse the transaction, when called on one. The o
 | Library | Invoker or begin |
 | --- | --- |
 | gorm | `Transaction`, `Begin` |
+| ormy | `Transaction`, `Begin` |
 | pop | `Transaction`, `Rollback`, `NewTransaction`, `NewTransactionContext`, `NewTransactionContextOptions` |
 | Laravel Go | `Begin` |
 | pgx, bun | Every one, by the type of the transaction |
@@ -176,6 +178,7 @@ A begin is a method recognized as an invoker is. It returns the transaction firs
 | pgx v5, v4 | `github.com/jackc/pgx/v5`, `github.com/jackc/pgx/v4` | `Tx` | `Begin` |
 | pgx v5, v4 | Their `pgxpool` packages | `*Pool` | `Begin`, `BeginTx` |
 | gorm | `gorm.io/gorm` | `*DB` | `Begin` |
+| ormy, a gorm fork | `github.com/ormy-go/ormy` | `*DB` | `Begin` |
 | bun | `github.com/uptrace/bun` | `*DB`, `Tx` | `Begin`, `BeginTx` |
 | bun | `github.com/uptrace/bun` | `IDB` | `BeginTx` |
 | bob | `github.com/stephenafamo/bob` | `DB` | `Begin`, `BeginTx` |

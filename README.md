@@ -230,6 +230,7 @@ An invoker opens a transaction and invokes a callback inside it. A begin returns
 | [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5) v5 | [`BeginFunc`](https://pkg.go.dev/github.com/jackc/pgx/v5#BeginFunc), [`BeginTxFunc`](https://pkg.go.dev/github.com/jackc/pgx/v5#BeginTxFunc) | [`Tx.Begin`](https://pkg.go.dev/github.com/jackc/pgx/v5#Tx.Begin), [`pgxpool.Pool.Begin`](https://pkg.go.dev/github.com/jackc/pgx/v5/pgxpool#Pool.Begin), [`pgxpool.Pool.BeginTx`](https://pkg.go.dev/github.com/jackc/pgx/v5/pgxpool#Pool.BeginTx) |
 | [pgx](https://pkg.go.dev/github.com/jackc/pgx/v4) v4 | [`Tx.BeginFunc`](https://pkg.go.dev/github.com/jackc/pgx/v4#Tx.BeginFunc), [`pgxpool.Pool.BeginFunc`](https://pkg.go.dev/github.com/jackc/pgx/v4/pgxpool#Pool.BeginFunc), [`pgxpool.Pool.BeginTxFunc`](https://pkg.go.dev/github.com/jackc/pgx/v4/pgxpool#Pool.BeginTxFunc) | [`Tx.Begin`](https://pkg.go.dev/github.com/jackc/pgx/v4#Tx.Begin), [`pgxpool.Pool.Begin`](https://pkg.go.dev/github.com/jackc/pgx/v4/pgxpool#Pool.Begin), [`pgxpool.Pool.BeginTx`](https://pkg.go.dev/github.com/jackc/pgx/v4/pgxpool#Pool.BeginTx) |
 | [gorm](https://pkg.go.dev/gorm.io/gorm) | [`DB.Transaction`](https://pkg.go.dev/gorm.io/gorm#DB.Transaction) | [`DB.Begin`](https://pkg.go.dev/gorm.io/gorm#DB.Begin) |
+| [ormy](https://pkg.go.dev/github.com/ormy-go/ormy), a gorm fork | [`DB.Transaction`](https://pkg.go.dev/github.com/ormy-go/ormy#DB.Transaction) | [`DB.Begin`](https://pkg.go.dev/github.com/ormy-go/ormy#DB.Begin) |
 | [bun](https://pkg.go.dev/github.com/uptrace/bun) | [`DB.RunInTx`](https://pkg.go.dev/github.com/uptrace/bun#DB.RunInTx), [`Tx.RunInTx`](https://pkg.go.dev/github.com/uptrace/bun#Tx.RunInTx), [`IDB.RunInTx`](https://pkg.go.dev/github.com/uptrace/bun#IDB.RunInTx) | [`DB.Begin`](https://pkg.go.dev/github.com/uptrace/bun#DB.Begin), [`DB.BeginTx`](https://pkg.go.dev/github.com/uptrace/bun#DB.BeginTx), [`Tx.Begin`](https://pkg.go.dev/github.com/uptrace/bun#Tx.Begin), [`Tx.BeginTx`](https://pkg.go.dev/github.com/uptrace/bun#Tx.BeginTx), [`IDB.BeginTx`](https://pkg.go.dev/github.com/uptrace/bun#IDB.BeginTx) |
 | [bob](https://pkg.go.dev/github.com/stephenafamo/bob) | [`DB.RunInTx`](https://pkg.go.dev/github.com/stephenafamo/bob#DB.RunInTx) | [`DB.Begin`](https://pkg.go.dev/github.com/stephenafamo/bob#DB.Begin), [`DB.BeginTx`](https://pkg.go.dev/github.com/stephenafamo/bob#DB.BeginTx) |
 | [ent](https://entgo.io) |  | [`Client.Tx`, `Client.BeginTx`](https://entgo.io/docs/transactions), generated into your package |
@@ -1147,6 +1148,10 @@ type DBTX interface {
 <tr>
 <td>gorm</td>
 <td><code>*gorm.DB</code>. The transaction has the handle's type</td>
+</tr>
+<tr>
+<td>ormy</td>
+<td><code>*ormy.DB</code>. The transaction has the handle's type</td>
 </tr>
 <tr>
 <td>bun</td>
