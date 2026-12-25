@@ -3,7 +3,7 @@ the port's leave does not pass the lean to the value below it
 A slip in the port of the walk makes it differ from the Go code, or makes a
 graph of WalkCounter.lean or Graph.walk_none false of it.
 
-Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Handle.Walk
 
 diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
