@@ -7,6 +7,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Handle.Rule
 
 diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..1928fa3d8244 100644
 --- a/proof/Txbypass/Handle/Rule.lean
 +++ b/proof/Txbypass/Handle/Rule.lean
 @@ -103,7 +103,7 @@

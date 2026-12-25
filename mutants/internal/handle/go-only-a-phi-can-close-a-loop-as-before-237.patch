@@ -3,6 +3,7 @@ Go: only a phi can close a loop, as before #237
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..d154cf76aa59 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -661,9 +661,10 @@

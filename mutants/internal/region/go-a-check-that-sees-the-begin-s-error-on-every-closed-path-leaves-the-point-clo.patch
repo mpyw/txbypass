@@ -6,6 +6,7 @@ function.
 Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
 
 diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..8b2ce43e0925 100644
 --- a/internal/region/region.go
 +++ b/internal/region/region.go
 @@ -131,7 +131,7 @@

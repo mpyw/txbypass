@@ -6,6 +6,7 @@ to the runs.
 Check: go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser
 
 diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..8f0ab82cc75b 100644
 --- a/internal/txcloser/closer.go
 +++ b/internal/txcloser/closer.go
 @@ -341,8 +341,8 @@

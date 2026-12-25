@@ -4,6 +4,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Bound.Model
 
 diff --git a/proof/Txbypass/Bound/Model.lean b/proof/Txbypass/Bound/Model.lean
+index bd7b9f7d6062..a6f03108707b 100644
 --- a/proof/Txbypass/Bound/Model.lean
 +++ b/proof/Txbypass/Bound/Model.lean
 @@ -155,7 +155,7 @@

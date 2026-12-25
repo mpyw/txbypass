@@ -3,6 +3,7 @@ Go: a cached back edge does not lower low (#269)
 Check: go test -tags leanmodel -count=1 -run '^TestCachedBackEdge$' ./internal/handle
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..c51e5e90fa28 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -339,7 +339,7 @@

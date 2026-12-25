@@ -6,6 +6,7 @@ the Lean port in proof/Txbypass/Handle/Walk.lean gives.
 Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..f42848d365eb 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -243,9 +243,6 @@

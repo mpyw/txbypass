@@ -6,6 +6,7 @@ the model does not read. So only the fixtures see the bug.
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..7a74090ff210 100644
 --- a/internal/scope.go
 +++ b/internal/scope.go
 @@ -1196,7 +1196,7 @@

@@ -4,6 +4,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Memory.Model
 
 diff --git a/proof/Txbypass/Memory/Model.lean b/proof/Txbypass/Memory/Model.lean
+index f4c25fb3499e..f71690b6d237 100644
 --- a/proof/Txbypass/Memory/Model.lean
 +++ b/proof/Txbypass/Memory/Model.lean
 @@ -88,7 +88,7 @@

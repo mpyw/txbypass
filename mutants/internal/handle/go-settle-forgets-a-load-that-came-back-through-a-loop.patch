@@ -6,6 +6,7 @@ generated functions.
 Check: go test -count=1 -run '^TestStale' ./internal/handle
 
 diff --git a/internal/handle/stale.go b/internal/handle/stale.go
+index 1c7fbfc224ab..e652c5b386bb 100644
 --- a/internal/handle/stale.go
 +++ b/internal/handle/stale.go
 @@ -206,7 +206,7 @@

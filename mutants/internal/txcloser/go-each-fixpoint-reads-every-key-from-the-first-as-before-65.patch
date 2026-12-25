@@ -3,6 +3,7 @@ Go: each fixpoint reads every key from the first, as before #65
 Check: go test -count=1 -run '^TestRootEndsLinearInHelpers$' ./internal/txcloser
 
 diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..f3368627abba 100644
 --- a/internal/txcloser/closer.go
 +++ b/internal/txcloser/closer.go
 @@ -248,7 +248,7 @@

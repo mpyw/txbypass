@@ -4,6 +4,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Closer.Solve
 
 diff --git a/proof/Txbypass/Closer/Solve.lean b/proof/Txbypass/Closer/Solve.lean
+index 7a117bdd2840..08c7b6bcbbee 100644
 --- a/proof/Txbypass/Closer/Solve.lean
 +++ b/proof/Txbypass/Closer/Solve.lean
 @@ -103,7 +103,7 @@

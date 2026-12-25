@@ -7,6 +7,7 @@ TestAnalyzerAgreesWithLean select no field. So only the runs see the bug.
 Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithRuns$' .
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..a6ebe3498e6f 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -701,7 +701,7 @@

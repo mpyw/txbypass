@@ -6,6 +6,7 @@ in proof/Txbypass/Memory/Stored.lean, which Graph.stored_iff proves exact.
 Check: go test -tags leanmodel -count=1 -run '^TestStoredAgreesWithLean$' ./internal/region
 
 diff --git a/internal/program/program.go b/internal/program/program.go
+index e6f1cae76770..6dc5330ee96a 100644
 --- a/internal/program/program.go
 +++ b/internal/program/program.go
 @@ -437,7 +437,7 @@

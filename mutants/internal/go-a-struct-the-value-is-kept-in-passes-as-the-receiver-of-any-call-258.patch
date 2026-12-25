@@ -7,6 +7,7 @@ Graph.bound_sound proves sound.
 Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
 
 diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..2a864361302e 100644
 --- a/internal/scope.go
 +++ b/internal/scope.go
 @@ -696,7 +696,7 @@

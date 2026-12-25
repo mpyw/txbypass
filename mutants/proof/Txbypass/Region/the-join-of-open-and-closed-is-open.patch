@@ -7,6 +7,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Region.Solve
 
 diff --git a/proof/Txbypass/Region/Solve.lean b/proof/Txbypass/Region/Solve.lean
+index 5db8476cd1a6..91e1fb3caa9e 100644
 --- a/proof/Txbypass/Region/Solve.lean
 +++ b/proof/Txbypass/Region/Solve.lean
 @@ -40,7 +40,7 @@

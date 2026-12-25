@@ -8,6 +8,7 @@ order of questions.
 Check: go test -tags leanmodel -count=1 -run '^TestRootEndsAgreesWithLean$' ./internal/txcloser
 
 diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..bffc84c7e52c 100644
 --- a/internal/txcloser/closer.go
 +++ b/internal/txcloser/closer.go
 @@ -236,7 +236,7 @@

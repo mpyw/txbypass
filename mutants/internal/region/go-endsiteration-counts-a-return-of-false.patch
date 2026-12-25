@@ -6,6 +6,7 @@ model in proof/Txbypass/Region/Body.lean on generated loops.
 Check: go test -tags leanmodel -count=1 -run '^TestBodyAgreesWithLean$' ./internal/region
 
 diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..fa8679529f3c 100644
 --- a/internal/region/region.go
 +++ b/internal/region/region.go
 @@ -279,7 +279,7 @@

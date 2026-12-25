@@ -6,6 +6,7 @@ sees it, since each component still answers right on its own.
 Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
 
 diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..840a5c948ac3 100644
 --- a/internal/region/region.go
 +++ b/internal/region/region.go
 @@ -335,7 +335,7 @@

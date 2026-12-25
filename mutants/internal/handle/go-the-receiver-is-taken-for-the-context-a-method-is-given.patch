@@ -6,6 +6,7 @@ the model does not read. So only the fixtures see the bug.
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..d356afccc35c 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -633,7 +633,7 @@

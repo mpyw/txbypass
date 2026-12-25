@@ -3,6 +3,7 @@ the id of the way is found by a scan of the way, so Of is quadratic in the branc
 Check: go test -count=1 -run '^TestOfLinearInBranches$' ./internal/handle
 
 diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..4387902d1c86 100644
 --- a/internal/handle/handle.go
 +++ b/internal/handle/handle.go
 @@ -216,7 +216,7 @@

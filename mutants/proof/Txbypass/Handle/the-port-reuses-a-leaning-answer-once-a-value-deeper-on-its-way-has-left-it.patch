@@ -7,6 +7,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Handle.Walk
 
 diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..52967da35d69 100644
 --- a/proof/Txbypass/Handle/Walk.lean
 +++ b/proof/Txbypass/Handle/Walk.lean
 @@ -103,7 +103,7 @@

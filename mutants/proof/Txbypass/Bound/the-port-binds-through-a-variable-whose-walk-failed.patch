@@ -4,6 +4,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Bound.Walk
 
 diff --git a/proof/Txbypass/Bound/Walk.lean b/proof/Txbypass/Bound/Walk.lean
+index 98aa8c042b96..939b81d584f7 100644
 --- a/proof/Txbypass/Bound/Walk.lean
 +++ b/proof/Txbypass/Bound/Walk.lean
 @@ -66,7 +66,7 @@

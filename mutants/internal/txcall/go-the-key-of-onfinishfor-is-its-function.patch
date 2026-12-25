@@ -5,6 +5,7 @@ Laravel Go runs some functions outside the transaction (#281).
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/txcall/laravel.go b/internal/txcall/laravel.go
+index 4b66fae731d8..fa9088ec62ff 100644
 --- a/internal/txcall/laravel.go
 +++ b/internal/txcall/laravel.go
 @@ -19,7 +19,7 @@

@@ -4,6 +4,7 @@ Check: ./proof/verify.sh
 Build: cd proof && lake build Txbypass.Region.Model
 
 diff --git a/proof/Txbypass/Region/Model.lean b/proof/Txbypass/Region/Model.lean
+index 68b7b4844c78..0a1e6f4c67ca 100644
 --- a/proof/Txbypass/Region/Model.lean
 +++ b/proof/Txbypass/Region/Model.lean
 @@ -147,7 +147,7 @@

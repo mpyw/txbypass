@@ -7,6 +7,7 @@ gorm, sqlx and database/sql see the bug.
 Check: go test -count=1 -run '^TestAnalyzer$' .
 
 diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..ac661894e0d1 100644
 --- a/internal/region/region.go
 +++ b/internal/region/region.go
 @@ -347,7 +347,7 @@

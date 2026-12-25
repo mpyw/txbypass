@@ -3,6 +3,7 @@ Go: mayHold reads each edge of a φ-node without the handle's fields
 Check: go test -count=1 -run '^TestWithinFieldOfPhiKeepsFields$' ./internal/txcloser
 
 diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..c3a52d6f098b 100644
 --- a/internal/txcloser/closer.go
 +++ b/internal/txcloser/closer.go
 @@ -342,7 +342,7 @@
