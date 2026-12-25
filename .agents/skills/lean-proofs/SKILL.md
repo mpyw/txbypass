@@ -23,7 +23,6 @@ The slice in `proof/Txbypass/Handle/` is `handle.Of` (`internal/handle/handle.go
 | `Counter.lean` | A graph for each rejected rule (#85, #97, #113, #236, #237) |
 | `Walk.lean` | The walk of `Of` with its memory (`phis`, `leans`, `low`), on a bound above a measure, so it ends on every graph. `Memo` holds the ways of reusing an answer |
 | `WalkRule.lean` | `Graph.walk_none`: the walk that reuses no answer is the rule of `Rule.lean` |
-| `Load.lean`, `LoadExact.lean` | The separate check for a load that can see a previous iteration’s store (#257). It assumes the set of intervening instructions |
 | `Route.lean`, `Point.lean`, `LiftPoint.lean`, `JoinPoint.lean` | Every route passes a last common point. The scan either finds it or returns to an active ancestor |
 | `Cache.lean`, `WalkPoint.lean`, `WalkExact.lean` | The lowlink bounds the active ancestors (#269). On exact graphs `Graph.walk_own` and `Graph.walk_eq` give equality with the rule even at a mixed phi |
 | `WalkCounter.lean` | A graph for each wrong way to reuse an answer. `depthOnly_off_rule`: reused while only the φ-node it leans on stays at its depth, as before #241, an answer makes two φ-nodes one handle, where the rule and the walk at `main` keep them apart |
@@ -60,7 +59,7 @@ The slice in `proof/Txbypass/Closer/` is `txcloser`: `rootEnds`, `solve` and `ma
 | File | Holds |
 | --- | --- |
 | `Model.lean` | Keys and their items: a call (ends the root by itself, and the keys it gives the root to), a literal made and used (its keys, and whether it is given away). `Prog.wf`. `Prog.Ends`, the runs: a chain of calls to one that ends the root |
-| `Solve.lean` | The port of `rootEnds` and `solve`: `known`, `order`, `settled`, keys added while a pass runs, and a count of reads. `Variant` holds a pass that reads only the keys it began with, and a fixpoint that reads every key (#65) |
+| `Solve.lean` | The port of `rootEnds` and `solve`: `known`, `order`, `settled`, keys added while a pass runs, and a count of reads, which the differential test holds to the count in Go. `Variant` holds a pass that reads only the keys it began with, and a fixpoint that reads every key (#65) |
 | `Read.lean`, `Exact.lean` | What one read does, and `Prog.asks_exact`: for every order of questions, every answer is the runs'. `Prog.ends_lfp`: the runs are the least fixpoint |
 | `Cost.lean` | `Prog.asks_reads`: at most `(E + 1) · K` reads |
 | `Old.lean`, `Counter.lean` | The closer before #57, with the rules of #25 and #41, and a program for each rejected rule (#25, #44, #65, the snapshot pass) |
@@ -79,7 +78,7 @@ The slice in `proof/Txbypass/Bound/` is `scopeOnlyBound` and `scopeVarBound`: va
 | `Facts.lean`, `Sound.lean`, `Holds.lean` | `Graph.walk_plain`: each variable the walk read has no name it did not read. `Graph.Inv`, kept by every step, and `Graph.bound_sound`: a bound value has no use on any run |
 | `Counter.lean` | A graph for each guard: `seen` (#208), every use (#209), a field only written, a variable met again; and one for each name of a variable the rule of #210 did not read (#250, #251) |
 
-The walk inside `allocStores` (#63) and the integration of the stale-load check with the walk are outside the model. The oracle (step 9) checks the analyzer against runs.
+The walk inside `allocStores` (#63) and the check of a stale load (`internal/handle/stale.go`, #257) are outside the model. The check is reachability in one function's graph, so property tests hold it to the paths and runs of generated functions (`internal/handle/stale_property_test.go`). The oracle (step 9) checks the analyzer against runs.
 
 ## Prove both directions
 

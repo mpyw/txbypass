@@ -2,9 +2,9 @@
 
 // The differential test of rootEnds and solve: it builds the real SSA of
 // generated helpers that give the transaction to each other, asks Closer
-// about their keys in a random order, and holds each answer, order and
-// settled to what the Lean port, proof/Txbypass/Closer/Solve.lean, gives for
-// the same keys. The Lean model proves its answers are the runs, for every
+// about their keys in a random order, and holds each answer, order, settled
+// and the number of reads to what the Lean port,
+// proof/Txbypass/Closer/Solve.lean, gives for the same keys. The Lean model proves its answers are the runs, for every
 // order of questions, on every program that passes Prog.wf, so the test also
 // requires each program to pass it.
 //
@@ -312,6 +312,7 @@ type leanStep struct {
 	Order   []int `json:"order"`
 	Settled int   `json:"settled"`
 	Passes  int   `json:"passes"`
+	Reads   int   `json:"reads"`
 }
 
 func TestRootEndsAgreesWithLean(t *testing.T) {
@@ -362,6 +363,14 @@ func TestRootEndsAgreesWithLean(t *testing.T) {
 			if got != want.Answer || !slices.Equal(order, want.Order) || closer.settled != want.Settled {
 				t.Errorf("package %d, question %d (key %d): Go gives %v, order %v, settled %d; the Lean model gives %v, order %v, settled %d\nquestions %v\nbodies %v\n%s",
 					i, j, q, got, order, closer.settled, want.Answer, want.Order, want.Settled, questions[i], c.bodies, c.src)
+
+				break
+			}
+			// Prog.asks_reads bounds the model's reads, so equal counts
+			// carry the bound over to Go.
+			if closer.reads != want.Reads {
+				t.Errorf("package %d, question %d (key %d): Go has read functions %d times, and the Lean model %d times\nquestions %v\nbodies %v\n%s",
+					i, j, q, closer.reads, want.Reads, questions[i], c.bodies, c.src)
 
 				break
 			}

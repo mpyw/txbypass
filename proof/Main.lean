@@ -166,24 +166,23 @@ def itemOf (j : Json) : Except String Item := do
 /-- `closer`: for `{"bodies": [[item, ...], ...], "questions": [k, ...]}`,
 with each item `["call", direct, [k, ...]]` or `["closure", [k, ...], away]`,
 whether the program passes `Prog.wf`, and for each question in turn the
-answer of `rootEnds`, then `order` and `settled`, and how many passes its
-fixpoint made (0 when the answer was known). `reads` is how many times
-`rootEndsRead` ran in all. -/
+answer of `rootEnds`, then `order` and `settled`, how many passes its
+fixpoint made (0 when the answer was known), and how many times
+`rootEndsRead` has run in all so far (`reads`). -/
 def answer (j : Json) : Except String Json := do
   let p : Prog := ⟨← (← j.getObjValAs? (List Json) "bodies").mapM fun b => do
     (← b.getArr?).toList.mapM itemOf⟩
   let qs ← j.getObjValAs? (List Nat) "questions"
-  let (steps, s) ← qs.foldlM (init := (([] : List Json), St.init)) fun (acc, s) k => do
+  let (steps, _) ← qs.foldlM (init := (([] : List Json), St.init)) fun (acc, s) k => do
     let (b, s', np) ← match s.known k with
       | some b => pure (b, s, 0)
       | none => match p.solve .real (s.add k) with
         | some (s', np) => pure (s'.known k == some true, s', np)
         | none => throw "solve ran out of passes"
     let step := Json.mkObj [("answer", toJson b), ("order", toJson s'.order),
-      ("settled", toJson s'.settled), ("passes", toJson np)]
+      ("settled", toJson s'.settled), ("passes", toJson np), ("reads", toJson s'.reads)]
     pure (acc ++ [step], s')
-  return Json.mkObj [("wf", toJson p.wf), ("steps", Json.arr steps.toArray),
-    ("reads", toJson s.reads)]
+  return Json.mkObj [("wf", toJson p.wf), ("steps", Json.arr steps.toArray)]
 
 end Closer
 

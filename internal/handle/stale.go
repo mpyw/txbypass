@@ -20,7 +20,8 @@ import (
 // root is fixed there (see Paths.fixed). Otherwise the load is a root of
 // its own. A nil read is left out: a use of it panics.
 //
-// The Lean model is in proof/Txbypass/Handle/Load.lean.
+// The properties in stale_property_test.go hold this file to the paths and
+// runs of generated functions.
 
 // stale is a load of a variable with one store that the store does not
 // dominate, with the blocks between the store and the load.
