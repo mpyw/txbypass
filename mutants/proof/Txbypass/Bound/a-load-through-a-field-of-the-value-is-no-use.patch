@@ -1,0 +1,18 @@
+a load through a field of the value is no use
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Bound.Run
+
+diff --git a/proof/Txbypass/Bound/Run.lean b/proof/Txbypass/Bound/Run.lean
+index 814a7094c7ac..f9406ac1a2ce 100644
+--- a/proof/Txbypass/Bound/Run.lean
++++ b/proof/Txbypass/Bound/Run.lean
+@@ -141,7 +141,7 @@
+ /-- Instruction `ins` uses `obj` when it runs at a point where the run knows
+ `m`. -/
+ def Graph.Uses (g : Graph) (m : Mach) : Instr → Prop
+-  | .load a _ => m.reg a = .obj ∨ ∃ l, m.reg a = .ptr l ∧ l.inObj = true
++  | .load a _ => m.reg a = .obj
+   | .copy a _ => m.reg a = .obj ∨ ∃ l, m.reg a = .ptr l ∧ l.inObj = true
+   | .call fn args => (∃ y ∈ fn :: args, m.Reaches (m.reg y)) ∧
+       ¬ ((∃ r, args.head? = some r ∧ m.Holds (m.reg r)) ∧

@@ -1,0 +1,20 @@
+a φ-node whose every edge comes back is the innermost φ-node it comes back to, in Go
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..75d4e6e0ce14 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -664,7 +664,7 @@
+ 		if d, on := w.on[q.base]; on && q.Depth() == 0 {
+ 			w.holds = w.holds.note(d, w.from)
+ 			if d > w.from {
+-				if back.base == nil || d < w.on[back.base] {
++				if back.base == nil || d > w.on[back.base] {
+ 					back = q
+ 				}
+ 				continue

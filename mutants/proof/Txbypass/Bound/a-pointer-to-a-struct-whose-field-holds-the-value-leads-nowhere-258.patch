@@ -1,0 +1,17 @@
+a pointer to a struct whose field holds the value leads nowhere (#258)
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Bound.Run
+
+diff --git a/proof/Txbypass/Bound/Run.lean b/proof/Txbypass/Bound/Run.lean
+index 814a7094c7ac..02ee36282044 100644
+--- a/proof/Txbypass/Bound/Run.lean
++++ b/proof/Txbypass/Bound/Run.lean
+@@ -129,7 +129,6 @@
+   | obj : m.Reaches .obj
+   | inObj {l : Loc} : l.inObj = true → m.Reaches (.ptr l)
+   | deref {l : Loc} : m.Reaches (m.mem l) → m.Reaches (.ptr l)
+-  | fld {l : Loc} {i : Nat} : m.Reaches (m.mem (.fld l i)) → m.Reaches (.ptr l)
+   | agg {fs : Nat → Val} {i : Nat} : m.Reaches (fs i) → m.Reaches (.agg fs)
+ 
+ /-- `w` is `obj`, or a struct, or a pointer to one, with a field that holds

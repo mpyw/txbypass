@@ -227,7 +227,7 @@ mise x -- ./test_all.sh  # tests, golangci-lint, declscope shrink, declscope, co
 
 ### Formal specs
 
-The dataflow core is being proved in Lean 4, under `proof/`, as molint's rules are (roadmap #235). `proof/verify.sh` builds the proofs, fails on an escape hatch, and lists the axioms of every theorem. `scripts/controls.sh` seeds a bug for each check, and CI requires each to be caught. `.agents/skills/lean-proofs/SKILL.md` says what a theorem must say to carry weight.
+The dataflow core is being proved in Lean 4, under `proof/`, as molint's rules are (roadmap #235). `proof/verify.sh` builds the proofs, fails on an escape hatch, and lists the axioms of every theorem. Each patch in `mutants/` is a bug in the proofs or in the Go code, and CI requires its check to catch it. `.agents/skills/lean-proofs/SKILL.md` says what a theorem must say to carry weight.
 
 | Rule | Where | Proved |
 | --- | --- | --- |

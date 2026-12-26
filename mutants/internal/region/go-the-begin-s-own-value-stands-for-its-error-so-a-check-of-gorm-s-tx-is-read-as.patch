@@ -1,0 +1,21 @@
+Go: the begin's own value stands for its error, so a check of gorm's tx is read as a check of the error
+
+The differential tests and the oracle generate only begins of database/sql,
+which give an error result and never a check of tx. So only the fixtures of
+gorm, sqlx and database/sql see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..ac661894e0d1 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -347,7 +347,7 @@
+ // key is the value that stands for v in a state: beginErr, for the begin's
+ // own error, or v.
+ func (r *Region) key(v ssa.Value) ssa.Value {
+-	if r.isBeginErr(v) {
++	if r.isBeginErr(v) || v == r.begin {
+ 		return beginErr
+ 	}
+ 	return v

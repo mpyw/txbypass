@@ -1,0 +1,18 @@
+well-formedness takes a stored load to come before the store
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Memory.Model
+
+diff --git a/proof/Txbypass/Memory/Model.lean b/proof/Txbypass/Memory/Model.lean
+index f4c25fb3499e..36a57660ca85 100644
+--- a/proof/Txbypass/Memory/Model.lean
++++ b/proof/Txbypass/Memory/Model.lean
+@@ -155,7 +155,7 @@
+   (List.range g.n).all (fun b => decide (b ∈ g.reachedSet)) &&
+   g.points.all (fun p => match g.instrAt p.1 p.2 with
+     | .load a v => g.loadOf v == some (p.1, p.2, a)
+-    | .store _ v => decide (v ∈ g.acc) || g.storeAfterLoad p.1 p.2 v
++    | .store _ v => true
+     | .other => true)
+ 
+ 

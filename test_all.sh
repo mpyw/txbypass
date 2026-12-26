@@ -32,10 +32,11 @@ run_test "declscope" declscope ./...
 # Every statement is covered, except blocks marked "Unreachable:" with a
 # reason. See design/implementation.md.
 run_test "coverage" ./coverage.sh
-# The proofs, and the controls that seed a bug for each check. They need elan:
-# https://github.com/leanprover/elan
+# The proofs, and the mutants, each a bug that a check must catch. They need
+# elan: https://github.com/leanprover/elan. The proofs go first: mutpatch copies
+# the proof/.lake that they build.
 run_test "proof" ./proof/verify.sh
-run_test "controls" ./scripts/controls.sh
+run_test "mutants" mutpatch
 
 echo ""
 echo "===== Summary ====="

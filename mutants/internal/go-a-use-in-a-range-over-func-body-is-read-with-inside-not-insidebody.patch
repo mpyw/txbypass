@@ -1,0 +1,20 @@
+Go: a use in a range-over-func body is read with Inside, not InsideBody
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..8e3eed53526c 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -1139,7 +1139,7 @@
+ 	// ends are read. Any other literal runs where it is made.
+ 	var anchor ssa.Instruction = ref
+ 	for f := ref.Parent(); f != s.fn; f = f.Parent() {
+-		if program.Yield(f) && !s.region.InsideBody(f, anchor) {
++		if program.Yield(f) && !s.region.Inside(anchor) {
+ 			return false
+ 		}
+ 		anchor, _ = program.Creation(f)

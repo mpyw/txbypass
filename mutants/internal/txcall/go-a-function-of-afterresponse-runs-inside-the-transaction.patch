@@ -1,0 +1,18 @@
+Go: a function of AfterResponse runs inside the transaction
+
+Laravel Go runs some functions outside the transaction (#281).
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/txcall/laravel.go b/internal/txcall/laravel.go
+index 4b66fae731d8..e7063f6cf39f 100644
+--- a/internal/txcall/laravel.go
++++ b/internal/txcall/laravel.go
+@@ -20,7 +20,6 @@
+ 	// When the request, the command or the job finishes, or after the response.
+ 	"go.laravel.com.OnFinish":                     1,
+ 	"go.laravel.com.OnFinishFor":                  2,
+-	"(*go.laravel.com/web.Request).AfterResponse": 0,
+ 	// When the response is made or sent, after the handler has returned.
+ 	"(*go.laravel.com/web.Response).Then": 0,
+ 	"go.laravel.com/web.Stream":           0,

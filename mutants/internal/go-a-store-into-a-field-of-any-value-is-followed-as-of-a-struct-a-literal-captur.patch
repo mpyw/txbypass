@@ -1,0 +1,22 @@
+Go: a store into a field of any value is followed, as of a struct a literal captures (#258)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..60320588c126 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -670,8 +670,7 @@
+ 	if !ok {
+ 		return nil, false
+ 	}
+-	_, ok = f.X.(*ssa.Alloc)
+-	return f, ok
++	return f, true
+ }
+ 
+ // scopeFieldBound is scopeOnlyBound for field i of the struct variable st

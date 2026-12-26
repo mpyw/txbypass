@@ -1,0 +1,18 @@
+well-formedness lets a copy read a value defined after it
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Model
+
+diff --git a/proof/Txbypass/Handle/Model.lean b/proof/Txbypass/Handle/Model.lean
+index 2a6e175ad4df..72145cf9dfb5 100644
+--- a/proof/Txbypass/Handle/Model.lean
++++ b/proof/Txbypass/Handle/Model.lean
+@@ -151,7 +151,7 @@
+ def Graph.before (g : Graph) : Bool :=
+   (List.range g.n).all fun v =>
+     match g.node v with
+-    | .copy x => decide (x < v)
++    | .copy x => decide (x ≤ v)
+     | .field x _ => decide (x < v)
+     | _ => true
+ 

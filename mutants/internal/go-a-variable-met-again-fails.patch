@@ -1,0 +1,21 @@
+Go: a variable met again fails
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..1c920165b6c3 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -635,7 +635,7 @@
+ // back to one.
+ func (c *checker) scopeVarBound(s txScope, addr ssa.Value, seen map[scopePlace]bool) (bound, only bool) {
+ 	if seen[scopePlace{addr, -1}] {
+-		return false, true
++		return false, false
+ 	}
+ 	seen[scopePlace{addr, -1}] = true
+ 	for _, use := range *addr.Referrers() {

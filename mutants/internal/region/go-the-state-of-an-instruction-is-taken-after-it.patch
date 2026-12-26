@@ -1,0 +1,21 @@
+Go: the state of an instruction is taken after it
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..871a598c99ba 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -248,8 +248,8 @@
+ 	for _, b := range fn.Blocks {
+ 		s := r.entry[b]
+ 		for _, instr := range b.Instrs {
+-			r.at[instr] = s.status
+ 			s = r.step(instr, s)
++			r.at[instr] = s.status
+ 		}
+ 	}
+ }

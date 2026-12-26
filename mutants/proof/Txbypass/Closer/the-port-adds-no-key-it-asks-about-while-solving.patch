@@ -1,0 +1,18 @@
+the port adds no key it asks about while solving
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Solve
+
+diff --git a/proof/Txbypass/Closer/Solve.lean b/proof/Txbypass/Closer/Solve.lean
+index 7a117bdd2840..81114f9c1a2e 100644
+--- a/proof/Txbypass/Closer/Solve.lean
++++ b/proof/Txbypass/Closer/Solve.lean
+@@ -60,7 +60,7 @@
+ def St.peek (s : St) (k : Nat) : Bool × St :=
+   match s.known k with
+   | some b => (b, s)
+-  | none => (false, s.add k)
++  | none => (false, s)
+ 
+ /-- The keys of one item, until one ends: the loops of `callEnds` over the
+ arguments and the bindings, and of `closureGivenAway` over the bindings. -/

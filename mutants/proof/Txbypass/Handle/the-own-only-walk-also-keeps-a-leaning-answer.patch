@@ -1,0 +1,21 @@
+the own-only walk also keeps a leaning answer
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..d06ab82a9bf7 100644
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -285,7 +285,7 @@
+               { m with low := none, holds := Span.any }
+             let p := (finish v r.1).getD ⟨v, []⟩
+             let (m', lean, own) := r.2.leave m.low m.holds (W.length + 1)
+-            if own ∨ mv = .keepLeaning then (p, { m' with phis := (v, p) :: m'.phis })
++            if own ∨ mv = .keepLeaning ∨ mv = .ownOnly then (p, { m' with phis := (v, p) :: m'.phis })
+             else
+               let d := lean.getD 0
+               (p, { m' with leans := (v, ⟨p, W, r.2.holds, d⟩) :: m'.leans })

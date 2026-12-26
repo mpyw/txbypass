@@ -1,0 +1,19 @@
+Go: a use in a range-over-func body is not read where the body is made
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..dcbd3996eb79 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -1142,7 +1142,6 @@
+ 		if program.Yield(f) && !s.region.InsideBody(f, anchor) {
+ 			return false
+ 		}
+-		anchor, _ = program.Creation(f)
+ 	}
+ 	return s.region.Inside(anchor)
+ }

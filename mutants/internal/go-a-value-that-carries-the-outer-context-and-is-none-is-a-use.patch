@@ -1,0 +1,20 @@
+Go: a value that carries the outer context and is none is a use
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..12ada7e45758 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -1191,7 +1191,7 @@
+ 		if _, ok := e.(*ast.CallExpr); ok && ref.X == outer.Root() || s.scopeGivenContext(e, ref) {
+ 			return true
+ 		}
+-		if r == rule.OuterContext && !scopeIsContext(info.TypeOf(e)) {
++		if r == rule.OuterContext && false {
+ 			// Something other than a context, that may be made of one, as
+ 			// l.WithContext(ctx).Info. What a context selects, as r.Request,
+ 			// is no use of it.

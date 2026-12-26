@@ -1,0 +1,20 @@
+a way is known by the value on top of it alone, so a leaning answer is reused on a way that differs below, as before #241
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..7e4637726b6f 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -221,7 +221,7 @@
+ 
+ // enter puts v on the way, and returns what to restore when it leaves.
+ func (w *walk) enter(v ssa.Value) mark {
+-	step := wayStep{w.id(), v}
++	step := wayStep{0, v}
+ 	id, ok := w.ways[step]
+ 	if !ok {
+ 		id = len(w.ways) + 1

@@ -1,0 +1,21 @@
+the port's leave does not pass the lean to the value below it
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..888076b69061 100644
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -113,7 +113,7 @@
+   let own := match m.low with
+     | none => true
+     | some l => decide (d ≤ l)
+-  let low' := if own then low else some (lowMin low (m.low.getD 0))
++  let low' := low
+   ({ m with low := low', holds := holds.and m.holds }, m.low, own)
+ 
+ /-- What a φ-node's scan leaves, as `samePhi` returns it (`handle.go`). -/

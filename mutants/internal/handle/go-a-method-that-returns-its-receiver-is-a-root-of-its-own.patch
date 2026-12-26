@@ -1,0 +1,21 @@
+Go: a method that returns its receiver is a root of its own
+
+No differential test reaches this code: the Lean walk takes no variable in
+memory and no method that returns its receiver, and the generated functions of
+TestAnalyzerAgreesWithLean select no field. So only the runs see the bug.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithRuns$' .
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..ce553aa97521 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -332,7 +332,7 @@
+ 		if ctx, ok := ps.Given(v); ok {
+ 			return ps.of(ctx, w)
+ 		}
+-		if recv, ok := ps.returnedReceiver(v); ok {
++		if recv, ok := ps.returnedReceiver(v); ok && false {
+ 			return ps.of(recv, w)
+ 		}
+ 	case *ssa.Phi:

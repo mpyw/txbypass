@@ -1,0 +1,18 @@
+the port of endsIteration reads the state open
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Body
+
+diff --git a/proof/Txbypass/Region/Body.lean b/proof/Txbypass/Region/Body.lean
+index 974f89cb4ee3..fdc6107f8164 100644
+--- a/proof/Txbypass/Region/Body.lean
++++ b/proof/Txbypass/Region/Body.lean
+@@ -80,7 +80,7 @@
+ def Body.endsIteration (bd : Body) : Bool :=
+   (List.range bd.g.n).any fun r =>
+     bd.exitOf r == .next && decide (0 < (bd.g.blk r).instrs.length) &&
+-    (bd.g.stateAt .real (.opened false) r ((bd.g.blk r).instrs.length - 1)).status == .closed
++    (bd.g.stateAt .real (.opened false) r ((bd.g.blk r).instrs.length - 1)).status == .opened
+ 
+ /-- The state at the entry that `InsideBody` solves from last. -/
+ def Body.start (bd : Body) (var : BodyVariant) : State :=

@@ -1,0 +1,20 @@
+Go: mayHold reads on only from a handle with no field, as before #252
+
+The test holds within to the Lean port in proof/Txbypass/Closer/Hold.lean, and
+to the runs.
+
+Check: go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..7237ec54dd39 100644
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -337,7 +337,7 @@
+ 		return true
+ 	}
+ 	phi, ok := p.Root().(*ssa.Phi)
+-	if !ok || seen[phi] {
++	if !ok || p.Depth() > 0 || seen[phi] {
+ 		return false
+ 	}
+ 	seen[phi] = true

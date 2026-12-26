@@ -1,0 +1,20 @@
+Go: YieldGoesOn reads only the block of the end
+
+The test holds InsideBody, endsIteration and program.YieldGoesOn to the Lean
+model in proof/Txbypass/Region/Body.lean on generated loops.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBodyAgreesWithLean$' ./internal/region
+
+diff --git a/internal/program/program.go b/internal/program/program.go
+index e6f1cae76770..69c9610cbbaf 100644
+--- a/internal/program/program.go
++++ b/internal/program/program.go
+@@ -334,7 +334,7 @@
+ 		if ok && !yieldReturns(mc, b, ret) {
+ 			return true
+ 		}
+-		for _, s := range b.Succs {
++		for _, s := range b.Succs[:0] {
+ 			if !seen[s] {
+ 				seen[s] = true
+ 				work = append(work, s)

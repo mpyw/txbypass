@@ -1,0 +1,21 @@
+Go: the edge where a begin with an error result gives a nil tx takes part
+
+The differential tests and the oracle generate only begins of database/sql,
+which give an error result and never a check of tx. So only the fixtures of
+gorm, sqlx and database/sql see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..6fd8c5d74fb4 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -300,7 +300,7 @@
+ 	}
+ 	if v, set := check(p, b); set {
+ 		s = s.failed(r.key(v))
+-	} else if v != nil && v == r.tx && r.err != nil {
++	} else if v != nil && v == r.tx && r.err != nil && false {
+ 		// A begin with an error result gives a nil transaction only where
+ 		// the error is set.
+ 		s = s.failed(beginErr)

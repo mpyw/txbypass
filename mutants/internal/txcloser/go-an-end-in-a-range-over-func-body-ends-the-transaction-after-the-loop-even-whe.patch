@@ -1,0 +1,20 @@
+Go: an end in a range-over-func body ends the transaction after the loop, even when a return follows it
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..216d10b4be71 100644
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -382,7 +382,7 @@
+ 	txs := []handle.Path{c.paths.Of(root)}
+ 	for _, b := range fn.Blocks {
+ 		for _, instr := range b.Instrs {
+-			if c.yieldStepEnds(instr, txs) && program.YieldGoesOn(mc, b) {
++			if c.yieldStepEnds(instr, txs) {
+ 				return true
+ 			}
+ 		}

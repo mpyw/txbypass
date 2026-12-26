@@ -1,0 +1,20 @@
+Go: another context kept in a field of the outer one is the outer one
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..e66c482b2342 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -159,7 +159,7 @@
+ // child that embeds its own, which field reports, or a method that the selector
+ // above e selects and context.Context lacks, as c.JSON, is no such use.
+ func scopeContextUse(info *types.Info, e ast.Expr, stack []ast.Node, field bool) bool {
+-	if field {
++	if field && false {
+ 		return false
+ 	}
+ 	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok {

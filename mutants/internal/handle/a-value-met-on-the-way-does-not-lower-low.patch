@@ -1,0 +1,22 @@
+a value met on the way does not lower low
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..2a83e5bf3514 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -268,9 +268,7 @@
+ // meet reports whether v is on the way, and notes its depth.
+ func (w *walk) meet(v ssa.Value) bool {
+ 	d, ok := w.on[v]
+-	if ok {
+-		w.low = min(w.low, d)
+-	}
++	_ = d
+ 	return ok
+ }
+ 

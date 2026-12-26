@@ -1,0 +1,20 @@
+Go: a request made with a context is its receiver, as before #278
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..9a785475fc2a 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -78,7 +78,7 @@
+ // context (issue #278).
+ func NewContexts(module string, kinds Types) *Paths {
+ 	ps := NewPaths(module, kinds)
+-	ps.contexts = true
++	ps.contexts = false
+ 	return ps
+ }
+ 

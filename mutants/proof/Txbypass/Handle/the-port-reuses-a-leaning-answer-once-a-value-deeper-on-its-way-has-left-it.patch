@@ -1,0 +1,21 @@
+the port reuses a leaning answer once a value deeper on its way has left it
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..52967da35d69 100644
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -103,7 +103,7 @@
+   | some l =>
+     if depthOnly then
+       if l.depth ≤ W.length ∧ atDepth W l.depth = atDepth l.way l.depth then some l else none
+-    else if l.way = W ∧ l.holds.has (W.length - N.length) = true then some l else none
++    else if l.way.drop (l.way.length - W.length) = W ∧ l.holds.has (W.length - N.length) = true then some l else none
+ 
+ /-- `walk.leave`: given the low and the span to restore, the memory after
+ the value leaves, its `lean` and whether it is `own`. `d` is the depth the

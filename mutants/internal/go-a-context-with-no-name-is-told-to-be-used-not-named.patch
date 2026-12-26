@@ -1,0 +1,18 @@
+Go: a context with no name is told to be used, not named
+
+Laravel Go runs some functions outside the transaction (#281).
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/outer_context.go b/internal/outer_context.go
+index 5e0b467f0fd7..9101ab2923fa 100644
+--- a/internal/outer_context.go
++++ b/internal/outer_context.go
+@@ -34,6 +34,6 @@
+ 	if p, ok := outer.Root().(*ssa.Parameter); ok && outer.Depth() == 0 && o.Nests && scopeGiven(p, c.helpers.GivesContext) {
+ 		return
+ 	}
+-	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), paths: c.contexts, openedWith: o.Name, tx: o.Tx, unnamed: "name the callback's context parameter and use it instead"}
++	s := txScope{root: o.Callback.Body, fn: c.prog.Func(o.Callback), paths: c.contexts, openedWith: o.Name, tx: o.Tx, unnamed: "use the callback's context instead"}
+ 	c.reportScopeUses(s, outer, rule.OuterContext, s.scopeFix(), nil)
+ }

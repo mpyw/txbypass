@@ -1,0 +1,18 @@
+a run goes on through a literal that is not given away
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Model
+
+diff --git a/proof/Txbypass/Closer/Model.lean b/proof/Txbypass/Closer/Model.lean
+index fc8c8b079cdc..22b039ff8254 100644
+--- a/proof/Txbypass/Closer/Model.lean
++++ b/proof/Txbypass/Closer/Model.lean
+@@ -67,7 +67,7 @@
+   | call {k c : Nat} {d : Bool} {ks : List Nat} :
+       .call d ks ∈ p.body k → c ∈ ks → Ends p c → Ends p k
+   | closure {k c : Nat} {ks : List Nat} :
+-      .closure ks true ∈ p.body k → c ∈ ks → Ends p c → Ends p k
++      .closure ks false ∈ p.body k → c ∈ ks → Ends p c → Ends p k
+ 
+ /-- Whether an item ends the root, when the keys of `X` end theirs. -/
+ def Prog.ItemEnds (X : Nat → Prop) : Item → Prop

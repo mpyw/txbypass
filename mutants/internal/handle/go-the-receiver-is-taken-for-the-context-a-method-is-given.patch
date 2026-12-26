@@ -1,0 +1,20 @@
+Go: the receiver is taken for the context a method is given
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..d356afccc35c 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -633,7 +633,7 @@
+ 	for i := range params.Len() {
+ 		if txcall.HasContext(params.At(i).Type()) {
+ 			// The receiver of a method called statically is an argument too.
+-			return c.Args[len(c.Args)-params.Len()+i], true
++			return c.Args[i], true
+ 		}
+ 	}
+ 	return nil, false

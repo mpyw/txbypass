@@ -1,0 +1,21 @@
+a variable that is met again is read again
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..1928fa3d8244 100644
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -103,7 +103,7 @@
+     | .root => ⟨v, []⟩
+     | .copy x => g.ofF var f way near x
+     | .field x i => (g.ofF var f way (var.across near) x).with i
+-    | .var x => if v ∈ way then ⟨v, []⟩ else g.ofF var f (v :: way) (v :: near) x
++    | .var x => if false then ⟨v, []⟩ else g.ofF var f (v :: way) (v :: near) x
+     | .phi es =>
+       if v ∈ way then ⟨v, []⟩
+       else

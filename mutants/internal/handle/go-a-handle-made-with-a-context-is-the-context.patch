@@ -1,0 +1,20 @@
+Go: a handle made with a context is the context
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..019673098820 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -622,7 +622,7 @@
+ // handles gives none.
+ func (ps *Paths) Given(v ssa.Value) (ssa.Value, bool) {
+ 	call, ok := v.(*ssa.Call)
+-	if !ok || !ps.contexts {
++	if !ok {
+ 		return nil, false
+ 	}
+ 	if _, ok := ps.returnedReceiver(call); !ok {

@@ -1,0 +1,20 @@
+Go: a break or a goto to code that ends in a return is read as a return, as #110 and #123 read one
+
+The test holds InsideBody, endsIteration and program.YieldGoesOn to the Lean
+model in proof/Txbypass/Region/Body.lean on generated loops.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBodyAgreesWithLean$' ./internal/region
+
+diff --git a/internal/program/program.go b/internal/program/program.go
+index e6f1cae76770..3b2a64776a58 100644
+--- a/internal/program/program.go
++++ b/internal/program/program.go
+@@ -417,7 +417,7 @@
+ 			// break or a goto out of the body jumps to its target, which may
+ 			// end in a return of its own after code of its own. The optimizer
+ 			// may merge such a target into the block the builder made.
+-			returns = returns && yieldOnlyReturns(then)
++			returns = returns && then != nil
+ 			if !returns || !Yield(fn) {
+ 				return returns
+ 			}

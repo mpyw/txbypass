@@ -1,0 +1,18 @@
+the port takes a call given the transaction whatever its receiver
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Bound.Model
+
+diff --git a/proof/Txbypass/Bound/Model.lean b/proof/Txbypass/Bound/Model.lean
+index bd7b9f7d6062..ab186fccc7f2 100644
+--- a/proof/Txbypass/Bound/Model.lean
++++ b/proof/Txbypass/Bound/Model.lean
+@@ -119,7 +119,7 @@
+ /-- A call given the transaction, with `x` its receiver, as `q` in
+ `q.WithTx(tx)`: `args[0] == v` and a later argument is the transaction. -/
+ def Graph.givenTx (g : Graph) (x : Nat) (args : List Nat) : Bool :=
+-  args.head? == some x && args.tail.any fun y => decide (y ∈ g.txs)
++  args.tail.any fun y => decide (y ∈ g.txs)
+ 
+ /-- Every referrer of `f` is a store to it: the field is only written, as
+ `&Manager{DB: db}` writes it. -/

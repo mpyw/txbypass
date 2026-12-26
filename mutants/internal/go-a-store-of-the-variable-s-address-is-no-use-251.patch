@@ -1,0 +1,21 @@
+Go: a store of the variable's address is no use (#251)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..7d98ecbbe955 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -649,7 +649,7 @@
+ 		case *ssa.Store:
+ 			// A store into the variable. A store of its address puts another
+ 			// name of it in memory, as p := &m does with p captured (#251).
+-			o = use.Val != addr
++			o = use.Val != nil
+ 		case *ssa.DebugRef:
+ 			o = true
+ 		}

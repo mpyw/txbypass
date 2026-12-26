@@ -1,0 +1,21 @@
+every edge from an error check is the failed one
+
+region.solve is ported in Solve.lean. A theorem about the region is false of
+the port with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Solve
+
+diff --git a/proof/Txbypass/Region/Solve.lean b/proof/Txbypass/Region/Solve.lean
+index 5db8476cd1a6..d353b4d6f20b 100644
+--- a/proof/Txbypass/Region/Solve.lean
++++ b/proof/Txbypass/Region/Solve.lean
+@@ -78,7 +78,7 @@
+ /-- `edge` (`region.go`): the state on the edge from `p` to `b`. -/
+ def edge (g : Graph) (var : Variant) (e : Entry) (p b : Nat) : State :=
+   let s := run (g.blk p).instrs (e p)
+-  if var ≠ .noFailed ∧ g.failedEdge p b = true then var.failed s else s
++  if var ≠ .noFailed then var.failed s else s
+ 
+ /-- The entry of `b` that a pass computes: the join of the edges from its
+ predecessors, from `dead` (`region.go`). -/

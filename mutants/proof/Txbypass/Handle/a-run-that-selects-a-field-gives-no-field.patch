@@ -1,0 +1,18 @@
+a run that selects a field gives no field
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Run
+
+diff --git a/proof/Txbypass/Handle/Run.lean b/proof/Txbypass/Handle/Run.lean
+index 55a882f62661..e9198843fa07 100644
+--- a/proof/Txbypass/Handle/Run.lean
++++ b/proof/Txbypass/Handle/Run.lean
+@@ -27,7 +27,7 @@
+   | copy {v x r : Nat} {gs : List Nat} :
+       v ∉ W → g.node v = .copy x → Run g W x r gs → Run g W v r gs
+   | field {v x i r : Nat} {gs : List Nat} :
+-      v ∉ W → g.node v = .field x i → Run g W x r gs → Run g W v r (gs ++ [i])
++      v ∉ W → g.node v = .field x i → Run g W x r gs → Run g W v r gs
+   | var {v x r : Nat} {gs : List Nat} :
+       v ∉ W → g.node v = .var x → Run g W x r gs → Run g W v r gs
+   | phi {v e r : Nat} {es gs : List Nat} :

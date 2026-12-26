@@ -1,0 +1,22 @@
+Go: a key asked while solving starts a fixpoint of its own
+
+The test asks generated helpers about their keys in a random order. It holds
+each answer, order, settled and the number of reads to the Lean port in
+proof/Txbypass/Closer/Solve.lean, which Prog.asks_exact proves exact for every
+order of questions.
+
+Check: go test -tags leanmodel -count=1 -run '^TestRootEndsAgreesWithLean$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..bffc84c7e52c 100644
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -236,7 +236,7 @@
+ 	}
+ 	c.known[key] = false
+ 	c.order = append(c.order, key)
+-	if !c.solving {
++	if true {
+ 		c.solve()
+ 	}
+ 	return c.known[key]

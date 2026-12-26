@@ -1,0 +1,21 @@
+an edge back to a variable on the way does not come back, as before #237
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..08c5e0da8bb9 100644
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -51,7 +51,7 @@
+   match var with
+   | .selfOnly => q.base == v && q.fields.isEmpty
+   | .phiOnly => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+-  | _ => g.isPhiOrVar q.base && q.fields.isEmpty && decide (q.base ∈ near)
++  | _ => g.isPhi q.base && q.fields.isEmpty && decide (q.base ∈ near)
+ 
+ /-- What `samePhi` keeps while it reads the edges: the handle the edges that
+ do not come back agree on (`p`, `found`), and the outermost φ-node that an

@@ -1,0 +1,21 @@
+Go: a struct the value is kept in passes as the receiver of any call (#258)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..2a864361302e 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -696,7 +696,7 @@
+ 			b, o = c.scopeCopyBound(s, use, i, seen)
+ 		case ssa.CallInstruction:
+ 			b = c.scopeGivenTx(s, use, st)
+-			o = b
++			o = true
+ 		case *ssa.Store:
+ 			// The whole struct written. A store of its address puts another
+ 			// name of it in memory.

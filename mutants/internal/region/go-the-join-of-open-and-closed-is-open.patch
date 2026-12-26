@@ -1,0 +1,20 @@
+Go: the join of open and closed is open
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..6b3f345fd9e9 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -64,7 +64,7 @@
+ 	case a.status == open && b.status == open:
+ 		return state{status: open, all: meet(a.all, b.all)}
+ 	case a.status == open:
+-		return state{closed, meet(a.all, b.all), b.closedAll}
++		return state{open, meet(a.all, b.all), nil}
+ 	case b.status == open:
+ 		return state{closed, meet(a.all, b.all), a.closedAll}
+ 	}

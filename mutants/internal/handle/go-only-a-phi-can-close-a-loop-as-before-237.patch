@@ -1,0 +1,22 @@
+Go: only a phi can close a loop, as before #237
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..d154cf76aa59 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -661,9 +661,10 @@
+ 	found := false
+ 	for _, e := range v.Edges {
+ 		q := ps.of(e, w)
+-		if d, on := w.on[q.base]; on && q.Depth() == 0 {
+-			w.holds = w.holds.note(d, w.from)
+-			if d > w.from {
++		if phi, ok := q.base.(*ssa.Phi); ok && q.Depth() == 0 {
++ d, on := w.on[phi]
++ if on { w.holds = w.holds.note(d, w.from) }
++ if on && d > w.from {
+ 				if back.base == nil || d < w.on[back.base] {
+ 					back = q
+ 				}

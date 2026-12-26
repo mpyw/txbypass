@@ -1,0 +1,20 @@
+Go: the blocks after the entry start closed
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..45b4507d3e40 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -229,7 +229,7 @@
+ // status start, where no value holds the begin's error.
+ func (r *Region) solve(fn *ssa.Function, start status) {
+ 	for _, b := range fn.Blocks[1:] {
+-		r.entry[b] = state{status: dead}
++		r.entry[b] = state{status: closed}
+ 	}
+ 	r.entry[fn.Blocks[0]] = state{status: start, all: map[ssa.Value]bool{}, closedAll: map[ssa.Value]bool{}}
+ 	for changed := true; changed; {

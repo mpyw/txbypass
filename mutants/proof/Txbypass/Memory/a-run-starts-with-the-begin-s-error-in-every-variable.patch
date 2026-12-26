@@ -1,0 +1,18 @@
+a run starts with the begin's error in every variable
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Memory.Run
+
+diff --git a/proof/Txbypass/Memory/Run.lean b/proof/Txbypass/Memory/Run.lean
+index f24393d7eeda..372116006d20 100644
+--- a/proof/Txbypass/Memory/Run.lean
++++ b/proof/Txbypass/Memory/Run.lean
+@@ -25,7 +25,7 @@
+   mem : Nat → Bool
+   reg : Nat → Bool
+ 
+-def Mach.init : Mach := ⟨fun _ => false, fun _ => false⟩
++def Mach.init : Mach := ⟨fun _ => true, fun _ => false⟩
+ 
+ def upd (f : Nat → Bool) (k : Nat) (v : Bool) : Nat → Bool := fun j => if j = k then v else f j
+ 

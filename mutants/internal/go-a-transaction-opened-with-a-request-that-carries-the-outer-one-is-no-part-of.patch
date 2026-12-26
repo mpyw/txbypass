@@ -1,0 +1,20 @@
+Go: a transaction opened with a request that carries the outer one is no part of it
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..a2598e76f563 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -316,7 +316,7 @@
+ func (c *checker) scopeCarries(s txScope, in *ssa.Function, e ast.Expr, fn *ssa.Function, tx *ast.Ident) bool {
+ 	given, ok := program.Param(fn, c.pass.TypesInfo.Defs[tx])
+ 	ref, evaluated := c.prog.Ref(in, e)
+-	return ok && evaluated && s.paths.Of(ref.X).Equal(s.paths.Of(given))
++	return false && ok && evaluated && s.paths.Of(ref.X).Equal(s.paths.Of(given))
+ }
+ 
+ // scopeContextArg reports whether giving e to call uses it as a context.

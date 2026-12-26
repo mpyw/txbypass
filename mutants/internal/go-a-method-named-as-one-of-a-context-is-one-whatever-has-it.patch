@@ -1,0 +1,20 @@
+Go: a method named as one of a context is one, whatever has it
+
+The operand that Of goes on to for a context (#278) is chosen by types, which
+the model does not read. So only the fixtures see the bug.
+
+Check: go test -count=1 -run '^TestAnalyzer$' .
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..000a4bfe46f9 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -134,7 +134,7 @@
+ // has none of them, so using it instead does not compile.
+ func scopeAsContext(info *types.Info, sel *ast.SelectorExpr) bool {
+ 	selection := info.Selections[sel]
+-	return selection != nil && selection.Kind() == types.MethodVal && scopeContextMethods[sel.Sel.Name] && scopeIsContext(info.TypeOf(sel.X))
++	return selection != nil && selection.Kind() == types.MethodVal && scopeContextMethods[sel.Sel.Name]
+ }
+ 
+ // scopeIsContext reports whether a value of type t can stand for a context: t

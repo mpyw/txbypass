@@ -1,0 +1,18 @@
+the port's fixpoint reads every key from the first
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Solve
+
+diff --git a/proof/Txbypass/Closer/Solve.lean b/proof/Txbypass/Closer/Solve.lean
+index 7a117bdd2840..2f27ef8b5dc1 100644
+--- a/proof/Txbypass/Closer/Solve.lean
++++ b/proof/Txbypass/Closer/Solve.lean
+@@ -111,7 +111,7 @@
+ /-- One pass of the `for changed` loop (`closer.go:279`). -/
+ def Prog.pass (p : Prog) (var : Variant) (s : St) : Option (St × Bool) :=
+   p.passFrom var s.order.length (p.n + s.order.length + 1)
+-    (if var = .fromStart then 0 else s.settled) s false
++    0 s false
+ 
+ /-- The passes, until one changes nothing, with at most `fuel` of them: the
+ state, and how many passes ran. -/

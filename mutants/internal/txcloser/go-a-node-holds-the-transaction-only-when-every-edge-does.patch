@@ -1,0 +1,22 @@
+Go: a φ-node holds the transaction only when every edge does
+
+The test holds within to the Lean port in proof/Txbypass/Closer/Hold.lean, and
+to the runs.
+
+Check: go test -tags leanmodel -count=1 -run '^TestMayHoldAgreesWithLean$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..8f0ab82cc75b 100644
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -341,8 +341,8 @@
+ 		return false
+ 	}
+ 	seen[phi] = true
+-	return slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {
+-		return c.mayHold(c.paths.Of(e).With(p.Fields()), txs, seen)
++	return !slices.ContainsFunc(phi.Edges, func(e ssa.Value) bool {
++		return !c.mayHold(c.paths.Of(e).With(p.Fields()), txs, seen)
+ 	})
+ }
+ 

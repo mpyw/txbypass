@@ -1,0 +1,20 @@
+an answer that leans on a φ-node still on the way is kept as its own, as #113 kept one
+
+The test lays generated graphs onto SSA values, and requires Of to give what
+the Lean port in proof/Txbypass/Handle/Walk.lean gives.
+
+Check: go test -tags leanmodel -count=1 -run '^TestWalkAgreesWithLean$' ./internal/handle
+
+diff --git a/internal/handle/handle.go b/internal/handle/handle.go
+index 12b6888ac909..9aacd7934d85 100644
+--- a/internal/handle/handle.go
++++ b/internal/handle/handle.go
+@@ -358,7 +358,7 @@
+ 		// Each must append to its own copy.
+ 		p.fields = slices.Clip(p.fields)
+ 		low := w.low
+-		if own, holds := w.leave(v, m); own {
++		if own, holds := w.leave(v, m); own || holds.below > 0 {
+ 			w.phis[v] = p
+ 		} else {
+ 			w.leans[v] = leaning{low: low, path: p, way: w.id(), holds: holds}

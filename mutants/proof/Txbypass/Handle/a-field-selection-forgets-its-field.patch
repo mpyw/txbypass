@@ -1,0 +1,21 @@
+a field selection forgets its field
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..8333ece89f1f 100644
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -102,7 +102,7 @@
+     match g.node v with
+     | .root => ⟨v, []⟩
+     | .copy x => g.ofF var f way near x
+-    | .field x i => (g.ofF var f way (var.across near) x).with i
++    | .field x i => g.ofF var f way (var.across near) x
+     | .var x => if v ∈ way then ⟨v, []⟩ else g.ofF var f (v :: way) (v :: near) x
+     | .phi es =>
+       if v ∈ way then ⟨v, []⟩

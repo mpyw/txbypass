@@ -1,0 +1,21 @@
+Go: a store of the value into a field of a struct variable is a use, as before #258
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..face6f9f5b5d 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -608,7 +608,7 @@
+ 			if addr, ok := scopeVariable(ref.Addr); ok && ref.Val == v {
+ 				b, o = c.scopeVarBound(s, addr, seen)
+ 			} else if f, ok := scopeField(ref.Addr); ok && ref.Val == v {
+-				b, o = c.scopeFieldBound(s, f.X, f.Field, seen)
++				b, o = false, f == nil
+ 			}
+ 		}
+ 		if !o {

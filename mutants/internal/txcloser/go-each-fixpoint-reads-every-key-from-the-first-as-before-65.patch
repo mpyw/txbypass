@@ -1,0 +1,17 @@
+Go: each fixpoint reads every key from the first, as before #65
+
+Check: go test -count=1 -run '^TestRootEndsLinearInHelpers$' ./internal/txcloser
+
+diff --git a/internal/txcloser/closer.go b/internal/txcloser/closer.go
+index 1734d76f7a27..f3368627abba 100644
+--- a/internal/txcloser/closer.go
++++ b/internal/txcloser/closer.go
+@@ -248,7 +248,7 @@
+ 	c.solving = true
+ 	for changed := true; changed; {
+ 		changed = false
+-		for i := c.settled; i < len(c.order); i++ {
++		for i := 0; i < len(c.order); i++ {
+ 			key := c.order[i]
+ 			if !c.known[key] && c.rootEndsRead(key.fn, key.root) {
+ 				c.known[key] = true

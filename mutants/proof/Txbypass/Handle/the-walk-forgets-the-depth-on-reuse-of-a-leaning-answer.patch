@@ -1,0 +1,21 @@
+the walk forgets the depth on reuse of a leaning answer
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..d4956c4dce07 100644
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -277,7 +277,7 @@
+           match (if mv = .ownOnly ∨ mv = .none then none
+               else if mv = .anyWay then m.leans.lookup v else m.leaned (mv = .depthOnly) W N v) with
+           | some l =>
+-            (l.path, { m with holds := m.holds.and l.holds, low := some (lowMin m.low l.depth) })
++            (l.path, { m with holds := m.holds.and l.holds, low := m.low })
+           | none =>
+             let r := g.walkEdges mv k (v :: W) (v :: N) v es (by
+               have := (g.measure_push hv (g.node_lt (by simp [h])) hk 0).2

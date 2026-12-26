@@ -1,0 +1,21 @@
+the rule of #113 is the rule that fixed it
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..b26c2d9211d4 100644
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -87,7 +87,7 @@
+   | none => none
+   | some (p, back) =>
+     match p, back with
+-    | none, some b => if var == .noBack || b.base == v then none else some b
++    | none, some b => if b.base == v then none else some b
+     | _, _ => p
+ 
+ /-- What `near` is below a field selection: empty, since every value on

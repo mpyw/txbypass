@@ -1,0 +1,21 @@
+a φ-node whose every edge comes back is the innermost φ-node it comes back to
+
+handle.Of is ported in Rule.lean. A theorem about the rule is false of a rule
+with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Rule
+
+diff --git a/proof/Txbypass/Handle/Rule.lean b/proof/Txbypass/Handle/Rule.lean
+index ae5dbfb1efcf..78bb54a50698 100644
+--- a/proof/Txbypass/Handle/Rule.lean
++++ b/proof/Txbypass/Handle/Rule.lean
+@@ -65,7 +65,7 @@
+   if var.skipped g near v q then
+     match s.2 with
+     | none => some (s.1, some q)
+-    | some b => if way.idxOf b.base < way.idxOf q.base then some (s.1, some q) else some s
++    | some b => if way.idxOf q.base < way.idxOf b.base then some (s.1, some q) else some s
+   else
+     match s.1 with
+     | some p => if p = q then some (some q, s.2) else none

@@ -1,0 +1,18 @@
+the port's pass reads only the keys it had when it began
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Solve
+
+diff --git a/proof/Txbypass/Closer/Solve.lean b/proof/Txbypass/Closer/Solve.lean
+index 7a117bdd2840..08c7b6bcbbee 100644
+--- a/proof/Txbypass/Closer/Solve.lean
++++ b/proof/Txbypass/Closer/Solve.lean
+@@ -103,7 +103,7 @@
+     Nat → Nat → St → Bool → Option (St × Bool)
+   | 0, _, _, _ => none
+   | fuel + 1, i, s, ch =>
+-    if i < (if var = .snapshot then stop else s.order.length) then
++    if i < stop then
+       match p.visit s (s.order.getD i 0) with
+       | (s', c) => p.passFrom var stop fuel (i + 1) s' (ch || c)
+     else some (s, ch)

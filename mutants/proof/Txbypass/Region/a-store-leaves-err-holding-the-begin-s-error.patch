@@ -1,0 +1,21 @@
+a store leaves err holding the begin's error
+
+region.solve is ported in Solve.lean. A theorem about the region is false of
+the port with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Solve
+
+diff --git a/proof/Txbypass/Region/Solve.lean b/proof/Txbypass/Region/Solve.lean
+index 5db8476cd1a6..093922ce2f87 100644
+--- a/proof/Txbypass/Region/Solve.lean
++++ b/proof/Txbypass/Region/Solve.lean
+@@ -61,7 +61,7 @@
+   | .begin, _ => .opened true
+   | .ends, .opened h => .closed h h
+   | .ends, .closed h _ => .closed h h
+-  | .store, .opened _ => .opened false
++  | .store, .opened h => .opened h
+   | .store, .closed _ _ => .closed false false
+   | .requires, s => s.failed
+   | .exit, s => s

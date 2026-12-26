@@ -1,0 +1,18 @@
+the port of LastStored reads the stores after the load
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Memory.Model
+
+diff --git a/proof/Txbypass/Memory/Model.lean b/proof/Txbypass/Memory/Model.lean
+index f4c25fb3499e..f71690b6d237 100644
+--- a/proof/Txbypass/Memory/Model.lean
++++ b/proof/Txbypass/Memory/Model.lean
+@@ -88,7 +88,7 @@
+ 
+ /-- The last store to `a` before instruction `i` of block `b`: the loop at the
+ top of `LastStored`. -/
+-def Graph.lastStore (g : Graph) (b i a : Nat) : Option Nat := lastStoreIn a ((g.blk b).instrs.take i)
++def Graph.lastStore (g : Graph) (b i a : Nat) : Option Nat := lastStoreIn a (g.blk b).instrs
+ 
+ /-- The edges name blocks that exist, and `preds` and `succs` say the same
+ edges. -/

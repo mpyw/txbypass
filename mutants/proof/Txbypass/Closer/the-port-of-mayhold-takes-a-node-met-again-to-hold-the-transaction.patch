@@ -1,0 +1,20 @@
+the port of mayHold takes a φ-node met again to hold the transaction
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Closer.Hold
+
+diff --git a/proof/Txbypass/Closer/Hold.lean b/proof/Txbypass/Closer/Hold.lean
+index f4782a6fdc0c..ff2238c6cb9b 100644
+--- a/proof/Txbypass/Closer/Hold.lean
++++ b/proof/Txbypass/Closer/Hold.lean
+@@ -50,8 +50,8 @@
+     else
+       match g.node p.base with
+       | .phi es =>
+-        if (decide (var = .noField) && !p.fields.isEmpty) || decide (p.base ∈ seen) then
+-          (false, seen)
++        if (decide (var = .noField) && !p.fields.isEmpty) then (false, seen) else if decide (p.base ∈ seen) then
++          (true, seen)
+         else
+           es.foldl (fun acc e => if acc.1 then acc else mayHoldF g var txs f acc.2 (p.fields ++ fs) e)
+             (false, p.base :: seen)

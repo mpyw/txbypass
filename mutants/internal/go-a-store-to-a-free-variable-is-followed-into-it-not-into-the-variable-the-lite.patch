@@ -1,0 +1,20 @@
+Go: a store to a free variable is followed into it, not into the variable the literal captures (#251)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..bb8630beb1eb 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -776,6 +776,7 @@
+ 		case *ssa.Alloc:
+ 			return a, true
+ 		case *ssa.FreeVar:
++			return a, true
+ 			fn := a.Parent()
+ 			i := slices.Index(fn.FreeVars, a)
+ 			made := slices.IndexFunc(*fn.Referrers(), func(r ssa.Instruction) bool {

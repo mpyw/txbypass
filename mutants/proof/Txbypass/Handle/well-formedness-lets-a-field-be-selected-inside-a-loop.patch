@@ -1,0 +1,18 @@
+well-formedness lets a field be selected inside a loop
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Model
+
+diff --git a/proof/Txbypass/Handle/Model.lean b/proof/Txbypass/Handle/Model.lean
+index 2a6e175ad4df..a7105e37e614 100644
+--- a/proof/Txbypass/Handle/Model.lean
++++ b/proof/Txbypass/Handle/Model.lean
+@@ -140,7 +140,7 @@
+ def Graph.fieldFree (g : Graph) : Bool :=
+   (List.range g.n).all fun v =>
+     match g.node v with
+-    | .field _ _ => g.acyclicAt v
++    | .field _ _ => true
+     | _ => true
+ 
+ /-- Every operand names a value of the graph. -/

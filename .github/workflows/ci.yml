@@ -88,30 +88,13 @@ jobs:
           use_oidc: true
         continue-on-error: true
 
-  # The proofs, the differential tests that hold the Go code to the Lean
-  # model, and the controls, as parallel jobs. A control on a Lean file edits
-  # it in place, so each shard needs a checkout of its own, which a job is.
-  # Within a shard, the controls on Go files run in parallel through -overlay.
+  # The proofs, and the differential tests that hold the Go code to the Lean
+  # model.
   proof:
-    name: ${{ matrix.name }}
+    name: Proof
     runs-on: ubuntu-latest
     # A hang must fail the job, not hold the runner for GitHub's six hours.
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # lean-toolchain pins the Lean version, which elan installs on
-          # first use. verify.sh builds the proofs and txbypassmodel, and
-          # checks the axioms. The Go code must then do what the Lean model
-          # does, on generated functions.
-          - name: Proof
-            run: ./proof/verify.sh && go test -tags leanmodel -count=1 ./...
-          # Each seeded bug must make a check fail.
-          - name: Controls 1/2
-            run: TXBYPASS_CONTROLS_SHARD=1/2 ./scripts/controls.sh
-          - name: Controls 2/2
-            run: TXBYPASS_CONTROLS_SHARD=2/2 ./scripts/controls.sh
 
     steps:
       - name: Checkout code
@@ -128,14 +111,55 @@ jobs:
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      # lean-toolchain pins the Lean version, which elan installs on first use.
+      # verify.sh builds the proofs and txbypassmodel, and checks the axioms.
+      - name: Check the proofs
+        run: ./proof/verify.sh
+
+      # The Go code must do what the Lean model does, on generated functions.
+      - name: Compare the Go code with the Lean model
+        env:
+          TXBYPASS_LEAN_MODEL: ${{ github.workspace }}/proof/.lake/build/bin/txbypassmodel
+        run: go test -tags leanmodel -count=1 ./...
+
+  # Each patch in mutants/ is a bug that a check must catch.
+  mutants:
+    name: Mutants ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up mise
+        uses: jdx/mise-action@v4
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # .mutpatch.yaml copies proof/.lake for each mutant, so this builds the
+      # proofs once.
       - name: Build the Lean model
         working-directory: proof
         run: lake build txbypassmodel
 
-      - name: ${{ matrix.name }}
-        env:
-          TXBYPASS_LEAN_MODEL: ${{ github.workspace }}/proof/.lake/build/bin/txbypassmodel
-        run: ${{ matrix.run }}
+      - name: Run the mutants
+        uses: mpyw/mutpatch@v0.2.0
+        with:
+          shard: ${{ matrix.shard }}
 
   lint:
     name: Lint

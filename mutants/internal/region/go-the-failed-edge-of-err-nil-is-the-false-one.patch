@@ -1,0 +1,20 @@
+Go: the failed edge of err != nil is the false one
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..db747a01cd4d 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -408,7 +408,7 @@
+ 		}
+ 		v = cmp.Y
+ 	}
+-	return v, cmp.Op == token.NEQ && b == p.Succs[0] || cmp.Op == token.EQL && b == p.Succs[1]
++	return v, cmp.Op == token.NEQ && b == p.Succs[1] || cmp.Op == token.EQL && b == p.Succs[1]
+ }
+ 
+ // Stored reports whether v is a value that is accepts, or a load of a

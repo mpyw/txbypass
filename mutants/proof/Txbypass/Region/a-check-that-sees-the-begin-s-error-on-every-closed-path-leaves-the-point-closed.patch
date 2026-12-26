@@ -1,0 +1,21 @@
+a check that sees the begin's error on every closed path leaves the point closed
+
+region.solve is ported in Solve.lean. A theorem about the region is false of
+the port with this bug.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Solve
+
+diff --git a/proof/Txbypass/Region/Solve.lean b/proof/Txbypass/Region/Solve.lean
+index 5db8476cd1a6..432247149ba3 100644
+--- a/proof/Txbypass/Region/Solve.lean
++++ b/proof/Txbypass/Region/Solve.lean
+@@ -51,7 +51,7 @@
+ def Variant.failed (var : Variant) : State → State
+   | .dead => .dead
+   | .opened h => if h then .dead else .opened false
+-  | .closed h c => if h then .dead else if c ∧ var ≠ .keepClosed then .opened false else .closed false c
++  | .closed h c => if h then .dead else if false = true then .opened false else .closed false c
+ 
+ abbrev State.failed : State → State := Variant.real.failed
+ 

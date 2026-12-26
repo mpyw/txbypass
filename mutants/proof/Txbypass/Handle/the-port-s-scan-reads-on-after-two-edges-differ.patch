@@ -1,0 +1,21 @@
+the port's scan reads on after two edges differ
+
+A slip in the port of the walk makes it differ from the Go code, or makes a
+graph of WalkCounter.lean or Graph.walk_none false of it.
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Handle.Walk
+
+diff --git a/proof/Txbypass/Handle/Walk.lean b/proof/Txbypass/Handle/Walk.lean
+index 16c46ae515a4..b8b904279fef 100644
+--- a/proof/Txbypass/Handle/Walk.lean
++++ b/proof/Txbypass/Handle/Walk.lean
+@@ -305,7 +305,7 @@
+         { r.2 with holds := r.2.holds.note (depth W r.1.base) (W.length - N.length) }
+       else r.2
+     match Variant.real.scanStep g W N v s r.1 with
+-    | none => (none, m')
++    | none => g.walkEdges mv k W N v es (g.measure_edge h).2 s m'
+     | some s' => g.walkEdges mv k W N v es (g.measure_edge h).2 s' m'
+ 
+ end

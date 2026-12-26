@@ -1,0 +1,21 @@
+Go: a store of the value is followed whatever its address is, as #210 had it (#250)
+
+The test holds the walk from each value built on the handle, in generated
+functions, to the Lean port in proof/Txbypass/Bound/Walk.lean, which
+Graph.bound_sound proves sound.
+
+Check: go test -tags leanmodel -count=1 -run '^TestBoundAgreesWithLean$' ./internal
+
+diff --git a/internal/scope.go b/internal/scope.go
+index d1d59a4e3a6a..5978b89055be 100644
+--- a/internal/scope.go
++++ b/internal/scope.go
+@@ -787,7 +787,7 @@
+ 			}
+ 			addr = (*fn.Referrers())[made].(*ssa.MakeClosure).Bindings[i]
+ 		default:
+-			return nil, false
++			return addr, true
+ 		}
+ 	}
+ }

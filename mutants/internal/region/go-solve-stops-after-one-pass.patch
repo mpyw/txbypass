@@ -1,0 +1,20 @@
+Go: solve stops after one pass
+
+The differential test must see this slip in region.solve on some generated
+function.
+
+Check: go test -tags leanmodel -count=1 -run TestSolveAgreesWithLean ./internal/region
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..75f43dc4af18 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -241,7 +241,7 @@
+ 			}
+ 			if !in.equal(r.entry[b]) {
+ 				r.entry[b] = in
+-				changed = true
++				changed = false
+ 			}
+ 		}
+ 	}

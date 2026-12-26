@@ -1,0 +1,18 @@
+a run where the check sees the begin's error takes part
+
+Check: ./proof/verify.sh
+Build: cd proof && lake build Txbypass.Region.Path
+
+diff --git a/proof/Txbypass/Region/Path.lean b/proof/Txbypass/Region/Path.lean
+index e0292d3bd1e5..de3f75fb69e5 100644
+--- a/proof/Txbypass/Region/Path.lean
++++ b/proof/Txbypass/Region/Path.lean
+@@ -51,7 +51,7 @@
+   | .ins .ends, r => some ⟨false, r.holds⟩
+   | .ins .store, r => some ⟨r.isOpen, false⟩
+   | .ins .requires, r => if r.holds then none else some r
+-  | .edge true, r => if r.holds then none else some r
++  | .edge true, r => some r
+   | _, r => some r
+ 
+ /-- The run after the events `t`, from `r`. -/

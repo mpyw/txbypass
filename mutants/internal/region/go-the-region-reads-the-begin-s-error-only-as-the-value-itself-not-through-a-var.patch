@@ -1,0 +1,20 @@
+Go: the region reads the begin's error only as the value itself, not through a variable in memory
+
+The bug is in the code that joins the components. No test of one component
+sees it, since each component still answers right on its own.
+
+Check: go test -tags leanmodel -count=1 -run '^TestAnalyzerAgreesWithLean$' .
+
+diff --git a/internal/region/region.go b/internal/region/region.go
+index 8272263c4c3c..1ce0213854c6 100644
+--- a/internal/region/region.go
++++ b/internal/region/region.go
+@@ -337,7 +337,7 @@
+ 	case *ssa.Store:
+ 		return s.with(r.key(instr.Addr), r.key(instr.Val))
+ 	case *ssa.UnOp:
+-		if instr.Op == token.MUL {
++		if instr.Op == token.MUL && false {
+ 			return s.with(r.key(instr), r.key(instr.X))
+ 		}
+ 	}
