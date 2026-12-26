@@ -23,9 +23,7 @@ jobs:
   gomutants:
     name: ${{ github.event_name == 'pull_request' && 'Changed lines' || 'All code' }}
     runs-on: ubuntu-latest
-    # A run of all code can take hours. What it has done by then is kept, and the
-    # next run goes on from there.
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -42,6 +40,9 @@ jobs:
       # --integration also runs the tests of the packages that import the code.
       # Most of the code is tested from another package.
       - name: Run gomutants
+        # A run of all code can take hours. What it has done by then is kept, and the
+        # next run goes on from there.
+        timeout-minutes: 330
         uses: gomutants/gomutants@3d297aa78bb921d222c364bfb4dd1dd8b955010e # v0.8.0
         with:
           version: v0.8.0
